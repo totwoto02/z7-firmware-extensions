@@ -18,8 +18,8 @@ def _config_code(f, parser=0x1006B794):
         ldr r1,[r0,#{LENGTH}]; cmp r1,#0; beq stock;
         sub sp,#16; ldr r1,[r0,#{LENGTH}]; {c('r0',0x01010502)} str r0,[sp];
         str r1,[sp,#4]; movs r0,#0; str r0,[sp,#8]; mov r0,sp; {invoke(parser)};
-        add sp,#16; pop {{r0,r1,r4,pc}};
-        stock: ldr r0,[sp]; ldr r1,[sp,#4]; {invoke(parser)}; pop {{r0,r1,r4,pc}};
+        add sp,#16; add sp,#4; pop {{r1,r4,pc}};
+        stock: ldr r0,[sp]; ldr r1,[sp,#4]; {invoke(parser)}; add sp,#4; pop {{r1,r4,pc}};
     """
 
 
@@ -80,8 +80,8 @@ def add(plan):
         ldr r1,[sp,#24]; mov r0,sp; {invoke(0x1006B94A)}
         add sp,#28; pop {{r1-r4,pc}};
         stock: add sp,#24; pop {{r0-r4,lr}}; push {{r4,r5,r6,lr}};
-        {c('r4',0xa21ab994)} mov r6,r0; {c('r5',0xa188d1a0)} sub sp,#0x18;
-        .balign 4; ldr.w pc,[pc,#0]; .word 0x1006BFF1;
+        {c('r4',0xa21ab994)} mov r6,r0; {c('r5',0xa188d190)} sub sp,#0x18;
+        .balign 4; ldr.w pc,[pc,#0]; .word {DATA_CONTINUATION:#x};
     """
 
     codes['row'] = f"""
@@ -128,7 +128,7 @@ def add(plan):
     owned_events = events(f['action'])
     setup_controls = im.read(setup_header[3], stock_count * 28)
     entry = bytearray(setup_controls[-28:])
-    struct.pack_into('<I', entry, 0, setup_count)
+    struct.pack_into('<I', entry, 0, 39)
     struct.pack_into('<I', entry, 16, 0x1201)
     struct.pack_into('<I', entry, 24, ENTRY_ID)
     controls_address = plan.alloc(setup_controls + entry)
@@ -137,10 +137,17 @@ def add(plan):
     plan.edit(SETUP_META_SOURCE + 20, struct.pack('<I', (setup_header[5] & 0xFFFF0000) | setup_count), 'Z7 settings row count with sound')
     plan.edit(im.words(SETUP_OBJECT + 16, 1)[0], struct.pack('<I', f['setup_init'] | 1), 'Seed Z7 sound entry before settings rows')
 
-    # Stock leaf page 0x18f provides the native back bitmap/header layout.
-    leaf = im.words(STATE_ANCHOR + 0x18F * 44, 11)
+    # Stock leaf page 0x2A has header flag 0x1008, native back bitmap, and a
+    # zero-type terminator at record 2.
+    leaf = im.words(STATE_ANCHOR + LEAF_TEMPLATE_PAGE * 44, 11)
     leaf_header = list(im.words(leaf[10], 7))
+    if leaf_header[0] != 0x1008:
+        raise ValueError('Unexpected Z7 native leaf menu flags')
     base_layout = bytearray(im.read(leaf_header[2], 96))
+    if im.words(leaf_header[2] + 32, 8)[1] != 4:
+        raise ValueError('Z7 native back icon record missing')
+    if im.words(leaf_header[2] + 64, 8)[1] != 0:
+        raise ValueError('Unexpected Z7 leaf layout terminator')
     struct.pack_into('<I', base_layout, 4, 2)
     struct.pack_into('<I', base_layout, 28, HEADER_OBJECT_ID << 16)
 
@@ -193,21 +200,20 @@ def add(plan):
         header[1:5] = [geometry, layout_address, control_address, dispatch]
         header[5] = (header[5] & 0xFFFF0000) | count
         plan.put(metas[index], struct.pack('<7I', *header))
-        plan.put(tables[index], struct.pack('<8I', f['render'] | 1, zero | 1, 0x10405261,
-                                           (zero + 4) | 1, zero | 1, zero | 1, zero | 1, 0x10405261))
+        plan.put(tables[index], struct.pack('<8I', f['render'] | 1, zero | 1, 0x1040525F,
+                                           (zero + 4) | 1, zero | 1, zero | 1, zero | 1, 0x1040525F))
         pages[str(index)] = {'metadata': hex(metas[index]), 'functions': hex(tables[index]),
                              'count': count, 'controls': hex(control_address), 'layout': hex(layout_address),
                              'geometry': hex(geometry), 'back_icon': True, 'header_object_id': hex(HEADER_OBJECT_ID)}
     for site, name, length in ((0x1040389A, 'row', 10), (0x103FCCC2, 'getter', 12),
                                (0x10072728, 'shot', 8), (DATA_ENTRY, 'data', 10),
                                (0x1048B3FA, 'route', 12)):
-        expected = im.read(site, length)
-        plan.edit(site, jump(site, f[name], length), 'Z7 sound hook: ' + name, expected)
-    # Config call site: patch the inlined BL to a cave trampoline that calls our tail config.
+        plan.edit(site, jump(site, f[name], length), 'Z7 sound hook: ' + name, HOOK_EXPECTED[name])
+    # Config call site: patch the inlined BL to a cave trampoline that tail-calls our tail config.
     cave = CONFIG_CAVE
     if im.read(cave, 16) != bytes(16):
         raise ValueError('Sound config trampoline cave is not free')
-    trampoline = assemble('push {lr}; ' + constant('r12', f['config'] | 1) + ' blx r12; pop {pc};', cave, 16)
+    trampoline = assemble(constant('r12', f['config'] | 1) + ' bx r12;', cave, 16)
     plan.edit(cave, trampoline, 'Z7 sound config trampoline')
     bl = assemble('bl ' + hex(cave), CONFIG_CALL_SITE, 4)
     plan.edit(CONFIG_CALL_SITE, bl, 'Z7 sound config call', CONFIG_CALL_SITE_EXPECTED)

@@ -67,8 +67,8 @@ NATIVE = {
     0x104574A8: 0x103FCF5C,
     0x1045D54C: 0x10402BC2,
     0x1045F732: 0x10404C42,
-    0x1045FDA1: 0x10405261,
-    0x103CE80D: 0x1048B403,
+    0x1045FDA1: 0x1040525F,
+    0x103CE80D: 0x1048B407,
 }
 
 GLOBALS = {
@@ -83,5 +83,15 @@ CONFIG_CALL_SITE = 0x1006BD54
 CONFIG_CALL_SITE_EXPECTED = bytes.fromhex('fff71efd')
 CONFIG_CAVE = 0x1002D804
 DATA_ENTRY = 0x1006BFE6
-DATA_CONTINUATION = 0x1006BFEF
-HEADER_OBJECT_ID = 0x81A
+DATA_CONTINUATION = 0x1006BFF1
+LEAF_TEMPLATE_PAGE = 0x2A
+HEADER_OBJECT_ID = 0x203
+
+# Verified stock instruction windows for Z7 C 3.80 sound hooks.
+HOOK_EXPECTED = {
+    'row': bytes.fromhex('2de9ff4f8046806a83b0'),
+    'getter': bytes.fromhex('072802464ff0000008d24e48'),
+    'shot': bytes.fromhex('25486946801e9047'),
+    'data': bytes.fromhex('70b5134c0646144d86b0'),
+    'route': bytes.fromhex('2de9f04705000e4640f2a039'),
+}

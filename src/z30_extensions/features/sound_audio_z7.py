@@ -156,26 +156,8 @@ def audio_code(addresses, path_table, anchor_table):
             done: movs r0,#0; pop {{r4,pc}};
         """
 
-    codes['config']=f"""
-            push {{r0-r4,lr}}; {guard('stock')}
-            ldr r1,[r0,#{LENGTH}]; {c('r0',0x01010502)} str r0,[sp]; str r1,[sp,#4];
-            movs r0,#0; str r0,[sp,#8]; mov r0,sp; {native(0x1006b794)}
-            add sp,#4; pop {{r1-r4,pc}};
-            stock: pop {{r0-r4,lr}}; push {{r1-r3,lr}}; {c('r2',0xa21ab994)} movs r3,#2;
-            {c('r1',0x11f293a6)} strb r3,[sp];
-            .balign 4; ldr.w pc,[pc,#0]; .word 0x1006b7a1;
-        """
-
-    codes['data']=f"""
-            push {{r0-r4,lr}}; sub sp,#24; {guard('stock')}
-            {c('r1',PCM_OFFSET)} add r1,r0,r1; str r1,[sp]; ldr r1,[r0,#{LENGTH}]; str r1,[sp,#4];
-            movs r1,#1; str r1,[sp,#8]; movs r1,#0; str r1,[sp,#12]; str r1,[sp,#16]; str r1,[sp,#20];
-            ldr r1,[sp,#24]; mov r0,sp; {native(0x1006b94a)}
-            add sp,#28; pop {{r1-r4,pc}};
-            stock: add sp,#24; pop {{r0-r4,lr}}; push {{r4-r6,lr}};
-            {c('r4',0xa21ab994)} mov r6,r0; {c('r5',0x11f293a6)}
-            .balign 4; ldr.w pc,[pc,#0]; .word 0x1006bfef;
-        """
+    # Z7 config and data hooks are assembled in shutter_sound_z7.py to match
+    # Z7's inlined config call-site and 10-byte data prologue.
 
     codes['shot']=f"""
             {c('r0',0x04190001)} mov r1,sp; adds r0,#3; blx r2;

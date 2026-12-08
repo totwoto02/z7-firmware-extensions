@@ -131,7 +131,7 @@ def ui_code(f, strings, fixed, file_names, errors, file_ids, switch_ids, anchor_
             {c('r2',0x25f)}cmp r3,r2;bne original;
             activate:mov r0,r4;mov r1,r3;{call('action')}
             add sp,#4;pop {{r1-r4,lr}};{c('r0',0x3a0)}bx lr;
-            original:pop {{r0-r4,lr}};push {{r4-r10,lr}};movs r5,r0;mov r6,r1;
-            .balign 4;ldr.w pc,[pc,#0];.word 0x1048b403;
+            original:pop {{r0-r4,lr}};push.w {{r4-r10,lr}};movs r5,r0;mov r6,r1;movw r9,#0x3a0;
+            .balign 4;ldr.w pc,[pc,#0];.word 0x1048b407;
         """
     return code
