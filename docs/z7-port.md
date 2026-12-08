@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | 固件容器解码 / MAIN 提取 | 已完成 | 使用 Z7 专属零字节观测表恢复 XOR 掩码，不捆绑固件字节。 |
 | liveview-dual（直方图 + 水平仪同屏） | 已完成 | 两个原生 DISP 门控窗口和 9 个可见性掩码。 |
-| m900（M 档 900 秒长曝光） | 已完成 | 复用原生属性读取钩子，属性键 0x11A3。 |
-| full（上述两项组合） | 已完成 | 输出完整 EG 模块（含 2 字节 CRC）。 |
-| shutter-sound（自定义快门声音与菜单） | 已完成 | 已启用 `shutter-sound` 和 `full` preset。 |
+| m900（M 档 900 秒长曝光） | 不支持（已对 Z7 禁用） | 初代 Z7 无原生 900 秒快门表；`0x11A3` 在 Z7 为 7 态界面属性，仅 Z30 支持。 |
+| shutter-sound（自定义快门声音与菜单） | 已完成 | 已启用 `shutter-sound` 和 `full` preset，使用 Z7 静音摄影键 `0x0578`（PTP `0xD148`）。 |
+| full（Z7 组合预设） | 已完成 | 包含 `liveview-dual` 与 `shutter-sound`，输出完整 EG 模块（含 2 字节 CRC）。 |
 
 所有结果均未在真实相机上做物理验证。
 
@@ -68,14 +68,13 @@ Z7 的存储卡是 CFexpress/XQD，固件主卡路径同样使用 `A:\`；快门
 
 `gate_code()` 会按机型写入正确的状态偏移和快照指针；接受 2 或 3，其余值仍走原生拒绝路径。
 
-## m900 地址
+## m900 说明（Z7 已禁用）
 
-| 项目 | Z30 C 1.20 | Z7 C 3.80 |
-| --- | --- | --- |
-| 属性读取函数入口 | 0x100F303C | 0x10070234 |
-| 偏移属性键 | 0x11A3 | 0x11A3 |
-| 原始前缀 | 38 b5 0c 46 00 21 21 60 | 同左 |
-钩子仍然保持"只覆盖读取值、不写入持久设置"的策略。
+经对原厂 `Z_7_0380.bin` 深度反汇编确认：
+- Z7 的 `0x11A3` 属性默认值为 `2` 且仅在界面渲染模块作为 `0..6` 的 7 态枚举使用，并非扩展长曝光开关；
+- Z7 固件内不含 900 秒扩展快门速度表（初代 Z7 原厂最高 30 秒，不含 Z7 II / Z30 的 900 秒长曝光子系统）。
+
+为避免误改无关界面属性，已从 Z7 的 `m900` 与 `full` 预设中移除该功能；Z30 C 1.20 保持不变。
 
 ## 构建
 
@@ -87,17 +86,14 @@ $env:PYTHONPATH = (Join-Path (Get-Location) 'src')
 # 只做同屏
 python patch.py liveview-dual --source "Z_7_0380.bin" --output "output/EG16100380_liveview.BIN"
 
-# 只做 M900
-python patch.py m900 --source "Z_7_0380.bin" --output "output/EG16100380_m900.BIN"
-
 # 自定义快门声音
 python patch.py shutter-sound --source "Z_7_0380.bin" --output "output/EG16100380_sound.BIN"
 
-# 组合功能
+# 组合功能（同屏 + 自定义快门声音）
 python patch.py full --source "Z_7_0380.bin" --output "output/EG16100380_full.BIN"
 ```
 
-输出是完整 eg1610_038000.bi 模块（33,052,090 字节，末尾 2 字节为 CCITT CRC）。如果需要给 Z7 QEMU 使用，取输出的前 33,052,088 字节：
+输出是完整 `eg1610_038000.bi` 模块（原厂 33,052,088 字节主体 + 尾部追加代码与数据 + 末尾 2 字节 CCITT CRC）。如果需要给 Z7 QEMU 使用，去掉输出文件末尾 2 字节即可：
 
 ```powershell
 $bytes = [IO.File]::ReadAllBytes('output/EG16100380_full.BIN')

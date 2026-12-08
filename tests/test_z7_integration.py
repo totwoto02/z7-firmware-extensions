@@ -28,7 +28,7 @@ class Z7IntegrationTests(unittest.TestCase):
         self.assertEqual(binascii.crc_hqx(self.stock, 0), 0)
 
     def test_supported_presets_rebuild_cleanly(self):
-        for preset in ('liveview-dual', 'm900', 'shutter-sound', 'full'):
+        for preset in ('liveview-dual', 'shutter-sound', 'full'):
             with self.subTest(preset=preset):
                 output, report = build(self.stock, preset, model='z7')
                 self.assertEqual(binascii.crc_hqx(output, 0), 0)
@@ -36,22 +36,20 @@ class Z7IntegrationTests(unittest.TestCase):
                 self.assertEqual(report['firmware'], 'C 3.80')
                 self.assertEqual(report['preset'], preset)
                 self.assertGreater(len(output), len(self.stock))
+                self.assertNotIn('m900', report['features'])
                 if preset == 'liveview-dual':
                     self.assertIn('liveview_dual', report['features'])
-                    self.assertNotIn('m900', report['features'])
-                    self.assertNotIn('shutter_sound', report['features'])
-                if preset == 'm900':
-                    self.assertIn('m900', report['features'])
-                    self.assertNotIn('liveview_dual', report['features'])
                     self.assertNotIn('shutter_sound', report['features'])
                 if preset == 'shutter-sound':
                     self.assertIn('shutter_sound', report['features'])
                     self.assertNotIn('liveview_dual', report['features'])
-                    self.assertNotIn('m900', report['features'])
                 if preset == 'full':
                     self.assertIn('liveview_dual', report['features'])
-                    self.assertIn('m900', report['features'])
                     self.assertIn('shutter_sound', report['features'])
+
+    def test_z7_m900_preset_rejected(self):
+        with self.assertRaises(ValueError):
+            build(self.stock, 'm900', model='z7')
 
 
 if __name__ == '__main__':

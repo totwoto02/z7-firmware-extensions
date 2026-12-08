@@ -14,6 +14,8 @@ def build(source, preset='full', model='z30'):
         raise ValueError('Unknown feature preset')
     if model not in PLATFORMS:
         raise ValueError('Unknown camera model')
+    if preset == 'm900' and model == 'z7':
+        raise ValueError('m900 is not supported on Nikon Z7 C 3.80 (no native 900-second shutter subsystem)')
     platform = PLATFORMS[model]
     if preset == 'liveview-dual':
         return build_dual(source, model=model)
@@ -24,7 +26,7 @@ def build(source, preset='full', model='z30'):
         plan.edits.extend(Edit(int(e['offset'], 16), bytes.fromhex(e['expected_hex']),
                               bytes.fromhex(e['replacement_hex']), e['name']) for e in report['edits'])
         plan.features['liveview_dual'] = {'hooks': report['hooks'], 'mask_rom_address': report['mask_rom_address']}
-    if preset in ('full', 'm900'):
+    if preset == 'm900' or (preset == 'full' and model == 'z30'):
         from .features.long_exposure import add as add_m900
         add_m900(plan, model=model)
     if preset in ('full', 'shutter-sound'):

@@ -2,11 +2,9 @@
 import struct
 from ..thumb import Thumb
 from ..platform import z30_120 as z30_platform
-from ..platform import z7_380 as z7_platform
 
 SPECS = {
     'z30': {'platform': z30_platform, 'getter': 0x100F303C, 'key': 0x11A3},
-    'z7': {'platform': z7_platform, 'getter': 0x10070234, 'key': 0x11A3},
 }
 EXPECTED_PREFIX = bytes.fromhex('38b50c4600212160')
 
@@ -25,6 +23,8 @@ def read_hook(address, key, continuation):
 
 
 def add(plan, model='z30'):
+    if model not in SPECS:
+        raise ValueError('m900 is only supported on Z30 C 1.20; Nikon Z7 C 3.80 lacks a native 900-second shutter table')
     spec = SPECS[model]
     getter = spec['getter']
     address = plan.alloc(read_hook(plan.address, spec['key'], getter + 8))

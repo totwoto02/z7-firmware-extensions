@@ -34,10 +34,10 @@ Z7 页面表布局与 Z30 一致：44 字节/页。`page 0` 是空闲状态锚�
 | --- | --- | --- | --- |
 | row | 0x1045E33C | 0x1040389A | 函数入口 |
 | getter | 0x104571FE | 0x103FCCC2 | 由 Z7 函数 0x103FCCB4 + 0xE 对齐 |
-| shot | 0x10072598 | 0x10072730 | 函数入口候选 |
-| data | 0x1006BE90 | 0x1006BFE6 | 函数入口，continuation 0x1006BFEF |
-| config parser | 0x1006B5F4 | 0x1006B794 | Z7 config 逻辑被内联，调用点在 0x1006BD54 |
-| route | 0x103CE804 | 0x1048B3FA | continuation 0x1048B403，激活目标 0x3A0 |
+| shot | 0x10072598 | 0x10072728 | 8 字节窗口，continuation 0x10072731 |
+| data | 0x1006BE90 | 0x1006BFE6 | 10 字节窗口，r5 原值 0xA188D190，continuation 0x1006BFF1 |
+| config parser | 0x1006B5F4 | 0x1006B794 | Z7 config 逻辑被内联，调用点在 0x1006BD54，尾调用 trampoline 位于 0x1002D804 |
+| route | 0x103CE804 | 0x1048B3FA | 12 字节窗口，重放 `movw r9,#0x3a0`，continuation 0x1048B407，激活目标 0x3A0 |
 
 ## 确认的 native / UI 函数映射
 
@@ -45,13 +45,13 @@ Z7 页面表布局与 Z30 一致：44 字节/页。`page 0` 是空闲状态锚�
 | --- | --- |
 | 0x1006B5F4 | 0x1006B794 |
 | 0x1006B7B2 | 0x1006B94A |
-| 0x100725A1 | 0x10072739 |
-| 0x10096CA0 | 0x100A2DA0 |
+| 0x100725A1 | 0x10072731 |
+| 0x10096CA0 | 0x100A2D78 |
 | 0x101993DE | 0x1016FEF2 |
 | 0x10199BDC | 0x10170A1C |
 | 0x10199C40 | 0x10170A80 |
 | 0x101DB84F | 0x101BFA29 |
-| 0x101DBA7C | 0x101BFC4A |
+| 0x101DBA7C | 0x101BFC1C |
 | 0x10211F4C | 0x1016FE38 |
 | 0x10211F5E | 0x1016FE4A |
 | 0x102C89EE | 0x1027BFCC |
@@ -66,10 +66,10 @@ Z7 页面表布局与 Z30 一致：44 字节/页。`page 0` 是空闲状态锚�
 | 0x10454EFE | 0x103FBB5C |
 | 0x1045720B | 0x103FCCCF |
 | 0x1045745E | 0x103FCF0E |
-| 0x104574A8 | 0x103FCF60 |
+| 0x104574A8 | 0x103FCF5C |
 | 0x1045D54C | 0x10402BC2 |
-| 0x1045F732 | 0x10404C44 |
-| 0x1045FDA1 | 0x10405261 |
+| 0x1045F732 | 0x10404C42 |
+| 0x1045FDA1 | 0x1040525F |
 
 ## 确认的全局指针
 
