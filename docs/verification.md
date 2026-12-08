@@ -30,7 +30,7 @@ python tools/verify_extended_features.py --source "Z_7_0380.bin"
 | 检查器 | 覆盖内容 | 限制 |
 | --- | --- | --- |
 | `verify_liveview_gates.py` | 两个原厂与补丁 DISP 判断窗口、256 种值、续接地址、栈及保存寄存器（自动识别 Z7/Z30） | 使用合成 RAM，在原厂后续绘制服务前停止 |
-| `verify_extended_features.py` | Z7 的 WAV `validate` / `convert` 校验与 PCM 转换（Z30 额外包含 `m900` 全路径） | 使用合成 RAM，不覆盖扬声器或文件系统 |
+| `verify_extended_features.py` | Z7 的 WAV `validate` / `convert` 校验与全链路 21 个声音函数 / 6 处钩子仿真（含原生 `sound_id` 范围检查、`AUDIO_BUSY_FLAG`、连拍打断、第 411 页设置菜单与槽位隔离；Z30 包含 `m900` 与 WAV） | 使用合成 RAM 与桩函数，不覆盖真实扬声器或文件系统 |
 | `tests/test_z7_integration.py` | 容器 SHA-256、MAIN payload 哈希、完整 EG CRC、Z7 `liveview-dual`/`shutter-sound`/`full` 构建、`m900` 拒绝、设置页/忙碌标志/声音槽/动态槽不变量 | 需要本地存在 `Z_7_0380.bin`；不执行相机硬件 |
 
 构建器还核对匹配固件、修改前字节、窗口重叠、含 CRC 容量、CRC 和视频快门原厂窗口。JSON
