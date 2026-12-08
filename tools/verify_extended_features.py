@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from native_runtime import Context, RAM
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R6
-from z30_extensions.container import extract_eg
+from z30_extensions.container import detect_model, extract_eg
 from z30_extensions.build import build
 from z30_extensions.features.long_exposure import GETTER, KEY
 from z30_extensions.features.sound_layout import MAX_DATA
@@ -106,8 +106,8 @@ def verify_m900(stock, image):
             'request_decodes': request_decodes, 'physical_exposure_verified': False}
 
 
-def verify_wav(stock, image, report):
-    s = Context(stock, image)
+def verify_wav(stock, image, report, model='z30'):
+    s = Context(stock, image, model=model)
     f = {k: int(v, 16) for k, v in report['features']['shutter_sound']['functions'].items()}
     input_address, output_address = RAM + 0x10000, RAM + 0x30000
     def wav(samples):
@@ -155,14 +155,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--extracted-eg', action='store_true')
+    parser.add_argument('--model', choices=['z30', 'z7'],
+                        help='Override auto-detected camera model')
     args = parser.parse_args()
     supplied = args.source.read_bytes()
+    model = detect_model(supplied, extracted=args.extracted_eg)
+    if args.model and args.model != model:
+        parser.error(f'Model override {args.model!r} does not match detected firmware {model!r}')
     stock = supplied if args.extracted_eg else extract_eg(supplied)
-    image, report = build(stock)
+    image, report = build(stock, 'full', model=model)
     if binascii.crc_hqx(image, 0): raise ValueError('Candidate CRC mismatch')
-    print(json.dumps({'candidate_sha256': report['sha256'], 'm900': verify_m900(stock, image),
-                      'wav': verify_wav(stock, image, report), 'passed': True,
-                      'limitations': 'Synthetic property/stack RAM; no full camera, GUI pixels, speaker or sensor exposure.'}, indent=2))
+    result = {'model': model, 'candidate_sha256': report['sha256'],
+              'wav': verify_wav(stock, image, report, model=model), 'passed': True,
+              'limitations': 'Synthetic property/stack RAM; no full camera, GUI pixels, speaker or sensor exposure.'}
+    if model == 'z30':
+        result['m900'] = verify_m900(stock, image)
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == '__main__': main()

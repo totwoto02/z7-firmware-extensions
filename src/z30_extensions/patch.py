@@ -22,7 +22,7 @@ def apply_patch(source, edits, append, *, expected_sha256, base, capacity):
     start = len(source) - 2
     if append and (start % 4 or len(append) % 4):
         raise ValueError('Appended code must be aligned to four bytes')
-    if start + len(append) > capacity:
+    if start + len(append) + 2 > capacity:
         raise ValueError('Payload exceeds region capacity')
     ordered = sorted(edits, key=lambda e: e.offset)
     end = 0

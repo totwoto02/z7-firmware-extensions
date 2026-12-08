@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Wonder-Lantern-Community
 # Copyright (c) 2026 Z30 Firmware Extensions contributors
 # See licenses/Wonder-Lantern.txt and THIRD_PARTY_NOTICES.md.
-"""Native Z30 sound routines and menu support."""
+"""Native Z7 C 3.80 sound menu UI routines."""
 from .sound_layout_z7 import *
 from ..assembly import constant, invoke
 
@@ -27,34 +27,34 @@ def ui_code(f, strings, fixed, file_names, errors, file_ids, switch_ids, anchor_
         """
 
     code['labels']=f"""
-            push {{r4-r8,lr}};{c('r4',fixed)} movs r5,#39;movs r6,#15;
+            push {{r4-r8,lr}};{c('r4',fixed)} movs r5,#{LABEL_BASE};movs r6,#15;
             fixed_loop: ldr r0,[r4],#4;mov r1,r5;movs r2,#0;{native(0x103fbb5c)}
             adds r5,#1;subs r6,#1;bne fixed_loop;
             {call('get')} mov r4,r0;{c('r0',strings['off'])} cmp r4,#0;beq enabled;
             ldr r1,[r4,#{ENABLED}];cmp r1,#1;bne enabled;{c('r0',strings['on'])}
-            enabled: movs r1,#54;movs r2,#0;{native(0x103fbb5c)}
+            enabled: movs r1,#{LABEL_ENABLED_VAL};movs r2,#0;{native(0x103fbb5c)}
             {c('r0',strings['none'])} cmp r4,#0;beq selected;
             ldr r1,[r4,#{LENGTH}];cmp r1,#0;beq selected;
             ldr r1,[r4,#{SELECTED}];cmp r1,#4;bhi selected;
             {c('r0',file_names)} ldr r0,[r0,r1,lsl #2];
-            selected: movs r1,#55;movs r2,#0;{native(0x103fbb5c)}
-            {c('r0',strings['empty'])} movs r1,#56;movs r2,#0;{native(0x103fbb5c)}
-            {c('r0',strings['current'])} movs r1,#57;movs r2,#0;{native(0x103fbb5c)}
+            selected: movs r1,#{LABEL_SELECTED_VAL};movs r2,#0;{native(0x103fbb5c)}
+            {c('r0',strings['empty'])} movs r1,#{LABEL_EMPTY};movs r2,#0;{native(0x103fbb5c)}
+            {c('r0',strings['current'])} movs r1,#{LABEL_CURRENT};movs r2,#0;{native(0x103fbb5c)}
             movs r5,#0;
             switch_loop: {c('r0',strings['empty'])} cmp r4,#0;beq switch_put;
             ldr r1,[r4,#{ENABLED}];cmp r1,r5;bne switch_put;{c('r0',strings['current'])}
-            switch_put: add r1,r5,#58;movs r2,#0;{native(0x103fbb5c)}
+            switch_put: add r1,r5,#{LABEL_SWITCH_VAL_START};movs r2,#0;{native(0x103fbb5c)}
             adds r5,#1;cmp r5,#2;bne switch_loop;
             movs r5,#0;
             files_loop: {c('r0',strings['empty'])} cmp r4,#0;beq file_put;
             ldr r1,[r4,#{LENGTH}];cmp r1,#0;beq file_put;
             ldr r1,[r4,#{SELECTED}];cmp r1,r5;bne file_put;{c('r0',strings['current'])}
-            file_put: add r1,r5,#60;movs r2,#0;{native(0x103fbb5c)}
+            file_put: add r1,r5,#{LABEL_FILES_VAL_START};movs r2,#0;{native(0x103fbb5c)}
             adds r5,#1;cmp r5,#5;bne files_loop;
             cmp r4,#0;beq done;ldr r1,[r4,#{RESULT}];cmp r1,#7;bhi done;cmp r1,#0;beq done;
-            {c('r0',errors)} ldr r5,[r0,r1,lsl #2];mov r0,r5;movs r1,#40;movs r2,#0;{native(0x103fbb5c)}
-            mov r0,r5;movs r1,#52;movs r2,#0;{native(0x103fbb5c)}
-            mov r0,r5;movs r1,#53;movs r2,#0;{native(0x103fbb5c)}
+            {c('r0',errors)} ldr r5,[r0,r1,lsl #2];mov r0,r5;movs r1,#{LABEL_TITLE};movs r2,#0;{native(0x103fbb5c)}
+            mov r0,r5;movs r1,#{LABEL_SWITCH_TITLE};movs r2,#0;{native(0x103fbb5c)}
+            mov r0,r5;movs r1,#{LABEL_FILES_TITLE};movs r2,#0;{native(0x103fbb5c)}
             done:movs r0,#0;pop {{r4-r8,pc}};
         """
 
@@ -79,12 +79,11 @@ def ui_code(f, strings, fixed, file_names, errors, file_ids, switch_ids, anchor_
             {c('r0',SWITCH_INDEX)}cmp r6,r0;beq switch_apply;
             cmp r5,#0;beq open_switch;cmp r5,#1;beq open_files;
             cmp r5,#2;beq preview;cmp r5,#3;bne redraw;
-            ldr r0,[r4,#{LENGTH}];cmp r0,#0;beq reload;
-            reload:ldr r0,[r4,#{SELECTED}];{call('load')}b redraw;
+            ldr r0,[r4,#{SELECTED}];{call('load')}b redraw;
             open_switch:movs r0,#0;str r0,[r4,#{RESULT}];movs r0,#2;{c('r1',SWITCH_INDEX)}{native(0x10404c42)}
-            {c('r0',SWITCH_OFFSET)}add r0,r4,r0;ldr r1,[r4,#{ENABLED}];{c('r2',switch_ids)}ldr r1,[r2,r1,lsl #2];{native(0x10402bc2)}b done;
+            {c('r0',SWITCH_OFFSET)}add r0,r4,r0;ldr r1,[r4,#{ENABLED}];{c('r2',switch_ids)}ldr r1,[r2,r1,lsl #2];{native(0x10402bc2)}b draw;
             open_files:movs r0,#0;str r0,[r4,#{RESULT}];movs r0,#2;{c('r1',FILES_INDEX)}{native(0x10404c42)}
-            {c('r0',FILES_OFFSET)}add r0,r4,r0;ldr r1,[r4,#{SELECTED}];{c('r2',file_ids)}ldr r1,[r2,r1,lsl #2];{native(0x10402bc2)}b done;
+            {c('r0',FILES_OFFSET)}add r0,r4,r0;ldr r1,[r4,#{SELECTED}];{c('r2',file_ids)}ldr r1,[r2,r1,lsl #2];{native(0x10402bc2)}b draw;
             file_apply:cmp r5,#4;bhi redraw;mov r0,r5;{call('load')}cmp r0,#1;bne redraw;
             movs r0,#0;str r0,[r4,#{RESULT}];b return_root;
             switch_apply:cmp r5,#1;bhi redraw;cmp r5,#0;beq disable;
@@ -97,7 +96,7 @@ def ui_code(f, strings, fixed, file_names, errors, file_ids, switch_ids, anchor_
             preview:ldr r0,[r4,#{LENGTH}];cmp r0,#0;beq no_file;
             ldr r0,[r4,#{BUSY}];cmp r0,#0;bne busy;
             {c('r0',0x138d)}{native(0x1016fef2)}cmp r0,#0;bne busy;
-            {c('r0',0xa188d1a0)}ldrb r0,[r0];cmp r0,#0;bne busy;
+            {c('r0',AUDIO_BUSY_FLAG)}ldrb r0,[r0];cmp r0,#0;bne busy;
             add r0,r4,#{BUSY};movs r1,#0;movs r2,#2;{call('cas')}cmp r0,#1;bne busy;
             mov r0,r4;{call('start')}b redraw;
             no_file:movs r0,#1;str r0,[r4,#{RESULT}];b redraw;

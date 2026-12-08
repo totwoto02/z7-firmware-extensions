@@ -21,3 +21,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "z30_extensions.platform" = ["z30_120_zero_samples.json", "z7_380_zero_samples.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

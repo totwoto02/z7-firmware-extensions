@@ -9,8 +9,8 @@ trampoline + tail custom config 方案。
 ```text
 page table base      0xA1833548   (Z30 0xC1832D24)
 page 1 root          0xA1833574
-SETUP_OBJECT         0xA1837984   (page 397; Z30 0xC1837160)
-SETUP_META_SOURCE    0x11F10854   (Z30 0x11FF71AC; row count 0x23 = 35)
+SETUP_OBJECT         0xA1837BEC   (page 411 / 0x19B; Z30 0xC1837160 为 page 397)
+SETUP_META_SOURCE    0x11F10854   (运行时 0xA1874640; Z30 0x11FF71AC; row count 0x23 = 35)
 last dispatch event  0x113D91E0   (Z30 source event map 0x1140ED20)
 ```
 
@@ -26,7 +26,7 @@ Z7 的 `SETUP_META_SOURCE` 结构：
 [6] 0x1108
 ```
 
-Z7 页面表布局与 Z30 一致：44 字节/页。`page 0` 是空闲状态锚点，`page 397` 是 settings 页对象。
+Z7 页面表布局与 Z30 一致：44 字节/页。`page 0` 是空闲状态锚点，`page 411`（`0x19B`，对象地址 `0xA1837BEC`，虚函数表 `0x1066D41C`）是 settings 设置页对象（`page 397` 仅 17 行且元数据不同，并非设置页）。
 
 ## 确认的 hook 站点
 
@@ -75,8 +75,8 @@ Z7 页面表布局与 Z30 一致：44 字节/页。`page 0` 是空闲状态锚�
 
 | Z30 | Z7 | 用途 |
 | --- | --- | --- |
-| 0xC21C0E28 | 0xA21AB994 | 音频选择状态 |
-| 0xC1885A50 | 0xA188D1A0 | 音频文件/字段表 |
+| 0xC21C0E28 | 0xA21AB994 | 音频选择状态（活动任务记录） |
+| 0xC1885A50 | 0xA188D190 | 音频播放状态标志（0 空闲 / 1 播放 / 2 停止；`0xA188D1A0` 为声音表第 0 项，常驻 `0x02`） |
 | 0xC2006594 | 0xA200DA5C | UI page/value 表 |
 | 0xC1832D24 | 0xA1833548 | page table / state anchor |
 
@@ -99,26 +99,22 @@ event map。Z7 的导航回调集合为：
 因此 Z7 的 activation events 应为上述四个，neutral destination 使用 0x3A0/0x3A1
 （对应 Z30 的 0x3BB/0x3BC）。
 
-## 下一步实现方案
+## 实现要点
 
-1. 写 Z7 专用 `sound_layout_z7`，动态选择：
-   - 3 个连续空闲 page index（page table 中有大量全零页，例如 0x1C5A..0x1C5F）；
-   - 空闲 control ids 和 text id 段。
-2. 复用 Z30 `sound_audio.py` 的算法，但替换 native 地址和全局指针；data hook 可直接 patch
-   0x1006BFE6 入口，fallback 到 0x1006BFEF。
-3. config hook 不能直接 patch 0x1006B794 入口，因为自定义 config 代码仍需调用原 parser。
-   推荐把 0x1006BD54 的 `bl 0x1006B794` 改为一个近距离 trampoline，再跳到 tail 中的
-   custom config；这样原 parser 保持可调用。
-4. `sound_ui.py` 需要替换 activation events 0x239/0x23E/0x252/0x25F、目标 0x3A0，
-   并将 header object id / text id 改成 Z7 动态值。
-5. 最后用 Unicorn 验证：
-   - WAV validate/convert
-   - 自定义 config/data 返回结构
-   - shot hook 调用路径
-   - liveview gate 已有验证。
-
-当前代码库已经完成容器、liveview-dual、m900 的 Z7 移植；shutter-sound 的地址和数据映射已经
-推进到可以具体实现的程度。
+1. Z7 专用 `sound_layout_z7` 定义：
+   - 3 个由 `getter` 钩子拦截的私有虚拟页索引 `0x1C5A..0x1C5C`（原厂 type-2 页表仅包含 `0..0x39F` 共 928 项，不触碰原厂页表）；
+   - 空闲 control ids（构建时全表扫描防冲突）与空闲动态字符串槽 `120..145`（避开原厂 `0x10391D7E` 占用的 40 号槽）；
+   - 自定义音频槽编号 `17`（Z7 声音表仅 `0..17` 共 18 项，原生范围检查 `0x100A2C04` 拒绝 `>= 18`）。
+2. 复用 Z30 `sound_audio.py` 的算法，替换 Z7 native 地址和全局指针；data hook 直接 patch
+   `0x1006BFE6` 入口，fallback 到 `0x1006BFF1`（对应 `adds r5, #0x10`）。
+3. config hook 不能直接 patch `0x1006B794` 入口，因为自定义 config 代码仍需调用原 parser。
+   做法是把 `0x1006BD54` 的 `bl 0x1006B794` 改为指向 `0x1002D804`（MMU 页表 `0x10030000` 对齐前的无引用全零空洞）的近距离 trampoline，再跳到 tail 中的
+   custom config；原 parser 保持可调用。
+4. `sound_ui_z7.py` 替换 activation events `0x239`/`0x23E`/`0x252`/`0x25F`、目标 `0x3A0`、音频忙碌标志 `0xA188D190`、动态字符串槽 `120..145`，
+   并将 header object id 设为 Z7 叶子页 `0x2A` 的原厂值 `0x203`。
+5. 离线验证覆盖：
+   - 单元测试与 Z7 集成/不变量测试（`python -m pytest -v`）；
+   - Unicorn 验证 `liveview-dual` 门控与 Z7 WAV `validate`/`convert`（`tools/verify_liveview_gates.py`、`tools/verify_extended_features.py`）。
 
 
 ## 已实现

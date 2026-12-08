@@ -37,13 +37,13 @@ class StockImage:
             if address + size > destination + length:
                 raise ValueError('Read crosses initialized-data mapping')
             return source + address - destination
-        if BASE <= address and address + size <= BASE + len(self.data):
+        if BASE <= address and address + size <= BASE + len(self.data) - 2:
             return address
         raise ValueError('Address is outside stock payload or initialized data')
 
     def read(self, address, size):
         offset = self.rom(address, size) - BASE
-        if offset < 0 or offset + size > len(self.data):
+        if offset < 0 or offset + size > len(self.data) - 2:
             raise ValueError('Read is outside stock payload')
         return self.data[offset:offset + size]
 

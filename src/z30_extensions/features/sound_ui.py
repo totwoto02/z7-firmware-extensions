@@ -79,12 +79,11 @@ def ui_code(f, strings, fixed, file_names, errors, file_ids, switch_ids, anchor_
             {c('r0',SWITCH_INDEX)}cmp r6,r0;beq switch_apply;
             cmp r5,#0;beq open_switch;cmp r5,#1;beq open_files;
             cmp r5,#2;beq preview;cmp r5,#3;bne redraw;
-            ldr r0,[r4,#{LENGTH}];cmp r0,#0;beq reload;
-            reload:ldr r0,[r4,#{SELECTED}];{call('load')}b redraw;
+            ldr r0,[r4,#{SELECTED}];{call('load')}b redraw;
             open_switch:movs r0,#0;str r0,[r4,#{RESULT}];movs r0,#2;{c('r1',SWITCH_INDEX)}{native(0x1045f732)}
-            {c('r0',SWITCH_OFFSET)}add r0,r4,r0;ldr r1,[r4,#{ENABLED}];{c('r2',switch_ids)}ldr r1,[r2,r1,lsl #2];{native(0x1045d54c)}b done;
+            {c('r0',SWITCH_OFFSET)}add r0,r4,r0;ldr r1,[r4,#{ENABLED}];{c('r2',switch_ids)}ldr r1,[r2,r1,lsl #2];{native(0x1045d54c)}b draw;
             open_files:movs r0,#0;str r0,[r4,#{RESULT}];movs r0,#2;{c('r1',FILES_INDEX)}{native(0x1045f732)}
-            {c('r0',FILES_OFFSET)}add r0,r4,r0;ldr r1,[r4,#{SELECTED}];{c('r2',file_ids)}ldr r1,[r2,r1,lsl #2];{native(0x1045d54c)}b done;
+            {c('r0',FILES_OFFSET)}add r0,r4,r0;ldr r1,[r4,#{SELECTED}];{c('r2',file_ids)}ldr r1,[r2,r1,lsl #2];{native(0x1045d54c)}b draw;
             file_apply:cmp r5,#4;bhi redraw;mov r0,r5;{call('load')}cmp r0,#1;bne redraw;
             movs r0,#0;str r0,[r4,#{RESULT}];b return_root;
             switch_apply:cmp r5,#1;bhi redraw;cmp r5,#0;beq disable;

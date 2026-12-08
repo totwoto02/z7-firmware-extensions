@@ -1,6 +1,7 @@
 import binascii
 import unittest
 
+from z30_extensions.assembly import constant, jump
 from z30_extensions.patch import Edit, apply_patch
 from z30_extensions.platform.z30_120 import StockImage, sha256
 from z30_extensions.thumb import Thumb
@@ -60,6 +61,12 @@ class PatchTests(unittest.TestCase):
             self.apply(append=b'xx')
         with self.assertRaisesRegex(ValueError, 'capacity'):
             self.apply(append=bytes(20))
+        # start (16) + append (16) + 2-byte CRC (2) = 34 > capacity (32).
+        with self.assertRaisesRegex(ValueError, 'capacity'):
+            self.apply(append=bytes(16))
+        # start (16) + append (12) + 2-byte CRC (2) = 30 <= capacity (32).
+        result, _ = self.apply(append=bytes(12))
+        self.assertEqual(len(result), 30)
 
     def test_stock_guard_rejects_outer_container_or_other_firmware(self):
         with self.assertRaisesRegex(ValueError, 'unmodified'):
@@ -92,6 +99,18 @@ class ThumbTests(unittest.TestCase):
         emitter.label('far')
         with self.assertRaisesRegex(ValueError, 'range'):
             emitter.finish()
+
+    def test_call_sets_thumb_bit_and_assembly_guards(self):
+        emitter = Thumb(0x1000)
+        emitter.call('fn', 0x10020010)
+        result = emitter.finish()
+        self.assertIn(bytes.fromhex('11000210'), result)
+        with self.assertRaisesRegex(ValueError, 'aligned'):
+            jump(0x1001, 0x2000)
+        with self.assertRaisesRegex(ValueError, '32-bit'):
+            constant('r0', -1)
+        with self.assertRaisesRegex(ValueError, '32-bit'):
+            constant('r0', 1 << 32)
 
 
 if __name__ == '__main__':

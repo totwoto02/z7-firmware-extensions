@@ -1,10 +1,18 @@
 import binascii
 import hashlib
+import json
+import struct
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 from z30_extensions.build import build
+from z30_extensions.cli import main as cli_main
 from z30_extensions.container import detect_model, extract_eg, Z7_CONTAINER_SHA256
+from z30_extensions.features import sound_layout_z7 as sl
+from z30_extensions.platform import z7_380
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / 'Z_7_0380.bin'
@@ -27,6 +35,11 @@ class Z7IntegrationTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(self.stock[:-2]).hexdigest(), STOCK_MAIN_SHA256)
         self.assertEqual(binascii.crc_hqx(self.stock, 0), 0)
 
+    def test_stock_image_rejects_trailing_crc_read(self):
+        im = z7_380.StockImage(self.stock)
+        with self.assertRaises(ValueError):
+            im.read(z7_380.BASE + len(self.stock) - 2, 2)
+
     def test_supported_presets_rebuild_cleanly(self):
         for preset in ('liveview-dual', 'shutter-sound', 'full'):
             with self.subTest(preset=preset):
@@ -37,19 +50,63 @@ class Z7IntegrationTests(unittest.TestCase):
                 self.assertEqual(report['preset'], preset)
                 self.assertGreater(len(output), len(self.stock))
                 self.assertNotIn('m900', report['features'])
+                if preset in ('liveview-dual', 'full'):
+                    self.assertIn('liveview_dual', report['features'])
+                    mask_addr = int(report['features']['liveview_dual']['mask_rom_address'], 16)
+                    mask_off = mask_addr - z7_380.BASE
+                    masks = struct.unpack('<9I', output[mask_off:mask_off + 36])
+                    self.assertEqual(masks, (0xCCC,) * 6 + (0xCC0,) * 3)
                 if preset == 'liveview-dual':
-                    self.assertIn('liveview_dual', report['features'])
                     self.assertNotIn('shutter_sound', report['features'])
+                if preset in ('shutter-sound', 'full'):
+                    self.assertIn('shutter_sound', report['features'])
+                    sound = report['features']['shutter_sound']
+                    self.assertEqual(sound['setup_object'], hex(0xA1837BEC))
+                    self.assertEqual(sound['audio_busy_flag'], hex(0xA188D190))
+                    self.assertEqual(sound['custom_sound_id'], 17)
+                    self.assertEqual(sound['label_slots'], f'{sl.LABEL_BASE}..{sl.LABEL_BASE + 25}')
+                    self.assertNotIn(40, range(sl.LABEL_BASE, sl.LABEL_BASE + 26))
+                    # Ensure vtable edit targets Page 411 (0x1066D41C), not Page 397 (0x1066D304).
+                    edit_addrs = {int(e['offset'], 16) + z7_380.BASE for e in report['edits']}
+                    self.assertIn(0x1066D41C, edit_addrs)
+                    self.assertNotIn(0x1066D304, edit_addrs)
                 if preset == 'shutter-sound':
-                    self.assertIn('shutter_sound', report['features'])
                     self.assertNotIn('liveview_dual', report['features'])
-                if preset == 'full':
-                    self.assertIn('liveview_dual', report['features'])
-                    self.assertIn('shutter_sound', report['features'])
 
     def test_z7_m900_preset_rejected(self):
         with self.assertRaises(ValueError):
             build(self.stock, 'm900', model='z7')
+
+    def test_cli_report_hashes_and_model_mismatch_guard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_bin = Path(tmp) / 'EG16100380.BIN'
+            out_json = out_bin.with_suffix('.json')
+            self.assertEqual(cli_main(['full', '--source', str(FIRMWARE), '--output', str(out_bin)]), 0)
+            report = json.loads(out_json.read_text(encoding='utf-8'))
+            self.assertEqual(report['source_sha256'], STOCK_FULL_SHA256)
+            self.assertEqual(report['container_sha256'], Z7_CONTAINER_SHA256)
+            self.assertEqual(report['input_sha256'], Z7_CONTAINER_SHA256)
+            self.assertEqual(report['main_payload_size'], len(out_bin.read_bytes()) - 2)
+            # Mismatched --model override must fail cleanly.
+            bad_out = Path(tmp) / 'bad.BIN'
+            with self.assertRaises(SystemExit) as ctx:
+                cli_main(['full', '--source', str(FIRMWARE), '--model', 'z30', '--output', str(bad_out)])
+            self.assertNotEqual(ctx.exception.code, 0)
+            self.assertFalse(bad_out.exists())
+
+    def test_prepare_wav_example_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wav_path = Path(tmp) / 'SHUTTER.WAV'
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / 'tools' / 'prepare_wav.py'), '--example', '1', str(wav_path)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            raw = wav_path.read_bytes()
+            self.assertEqual(raw[:4], b'RIFF')
+            self.assertEqual(raw[8:16], b'WAVEfmt ')
+            self.assertEqual(struct.unpack_from('<HHIIHH', raw, 20), (1, 1, 8000, 16000, 2, 16))
+            self.assertEqual(raw[36:40], b'data')
 
 
 if __name__ == '__main__':

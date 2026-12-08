@@ -115,6 +115,8 @@ def _extract_eg_z7(encoded):
     body = decode_body(encoded[32:], samples=samples, zero_anchor=Z7_ZERO_ANCHOR)
     if body[:32] != b' ' * 32 or struct.unpack_from('>4I', body, 32) != (4, 176, 0, 0):
         raise ValueError('Unexpected decoded Z7 stock header')
+    if body[-14:] != bytes(14) or binascii.crc_hqx(body[:-16], 0) != int.from_bytes(body[-16:-14], 'big'):
+        raise ValueError('Decoded Z7 container CRC mismatch')
     cursor = 176
     main = None
     names = set()
@@ -124,8 +126,11 @@ def _extract_eg_z7(encoded):
         if name in names or reserved0 or reserved1 or start != cursor or size < 2 or start + size > len(body) - 16:
             raise ValueError('Unexpected decoded Z7 module bounds')
         names.add(name)
+        module = body[start:start + size]
+        if binascii.crc_hqx(module, 0):
+            raise ValueError('Decoded Z7 module CRC mismatch')
         if name == b'eg1610_038000.bi':
-            main = body[start:start + size]
+            main = module
         cursor += size
     if cursor != len(body) - 16 or main is None or len(main) < 2:
         raise ValueError('Missing Z7 EG module or incomplete body coverage')

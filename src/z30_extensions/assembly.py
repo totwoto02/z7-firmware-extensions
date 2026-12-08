@@ -3,6 +3,8 @@ import struct
 
 
 def constant(register, value):
+    if not 0 <= value <= 0xFFFFFFFF:
+        raise ValueError('Constant value must fit in unsigned 32-bit range')
     return f'movw {register}, #{value & 65535}; movt {register}, #{value >> 16};'
 
 
@@ -11,6 +13,8 @@ def invoke(address, thumb=True):
 
 
 def jump(site, target, length=8):
+    if site % 2:
+        raise ValueError('Thumb jump site must be halfword aligned')
     if site % 4 == 0:
         code = bytes.fromhex('dff800f0') + struct.pack('<I', target | 1)
     else:

@@ -12,7 +12,7 @@ def _config_code(f, parser=0x1006B794):
     call = lambda name: invoke(f[name])
     return f"""
         push {{r0,r1,r4,lr}}; mov r4,r0;
-        {c('r0',0xa21ab994)} ldrb r1,[r0,#28]; cmp r1,#18; bne stock;
+        {c('r0',0xa21ab994)} ldrb r1,[r0,#28]; cmp r1,#{CUSTOM_SOUND_ID}; bne stock;
         ldr r1,[r0,#32]; {c('r2',(f['complete'] | 1))} cmp r1,r2; bne stock;
         {call('get')} cmp r0,#0; beq stock;
         ldr r1,[r0,#{LENGTH}]; cmp r1,#0; beq stock;
@@ -27,6 +27,12 @@ def add(plan):
     im = plan.image
     if im.read(STATE_ANCHOR, 44) != bytes(44):
         raise ValueError('Sound state requires the unused Z7 page-zero slot')
+    if im.rom(im.words(SETUP_OBJECT + 40, 1)[0]) != SETUP_META_SOURCE:
+        raise ValueError('Z7 SETUP_OBJECT metadata pointer does not match SETUP_META_SOURCE')
+    if im.read(AUDIO_BUSY_FLAG, 1) != b'\x00':
+        raise ValueError('Z7 audio busy flag must be zero-initialized in stock scatter')
+    if not 0 <= CUSTOM_SOUND_ID < 18:
+        raise ValueError('Z7 custom sound identifier must lie within native range 0..17')
     setup_header = list(im.words(SETUP_META_SOURCE, 7))
     stock_count = setup_header[5] & 0xFFFF
     if not 1 <= stock_count <= 200:
@@ -70,7 +76,7 @@ def add(plan):
     # Z7 data entry is 2-byte aligned, so the hook displaces ten bytes.
     # Reconstruct the real prologue in the fallback and resume at adds r5,#0x10.
     def _guard(else_label):
-        return f"""{c('r0',0xa21ab994)} ldrb r1,[r0,#28]; cmp r1,#18; bne {else_label};
+        return f"""{c('r0',0xa21ab994)} ldrb r1,[r0,#28]; cmp r1,#{CUSTOM_SOUND_ID}; bne {else_label};
             ldr r1,[r0,#32]; {c('r2',(f['complete'] | 1))} cmp r1,r2; bne {else_label};
             {call('get')} cmp r0,#0; beq {else_label}; ldr r1,[r0,#{LENGTH}]; cmp r1,#0; beq {else_label};"""
     codes['data'] = f"""
@@ -128,7 +134,7 @@ def add(plan):
     owned_events = events(f['action'])
     setup_controls = im.read(setup_header[3], stock_count * 28)
     entry = bytearray(setup_controls[-28:])
-    struct.pack_into('<I', entry, 0, 39)
+    struct.pack_into('<I', entry, 0, LABEL_ENTRY)
     struct.pack_into('<I', entry, 16, 0x1201)
     struct.pack_into('<I', entry, 24, ENTRY_ID)
     controls_address = plan.alloc(setup_controls + entry)
@@ -170,16 +176,16 @@ def add(plan):
 
     pages = {}
     for index, count, label, value, title, identifiers in (
-        (PAGE_INDEX, 4, 41, 54, 40, ROOT_IDS),
-        (FILES_INDEX, 5, 47, 60, 53, FILE_IDS),
-        (SWITCH_INDEX, 2, 45, 58, 52, SWITCH_IDS),
+        (PAGE_INDEX, 4, LABEL_ROOT_START, LABEL_ENABLED_VAL, LABEL_TITLE, ROOT_IDS),
+        (FILES_INDEX, 5, LABEL_FILES_START, LABEL_FILES_VAL_START, LABEL_FILES_TITLE, FILE_IDS),
+        (SWITCH_INDEX, 2, LABEL_SWITCH_START, LABEL_SWITCH_VAL_START, LABEL_SWITCH_TITLE, SWITCH_IDS),
     ):
         controls = bytearray()
         for i in range(count):
             control = bytearray(entry)
             struct.pack_into('<I', control, 0, label + i)
             struct.pack_into('<I', control, 16, 0x1209)
-            struct.pack_into('<I', control, 20, value + i if index != PAGE_INDEX or i < 2 else 56)
+            struct.pack_into('<I', control, 20, value + i if index != PAGE_INDEX or i < 2 else LABEL_EMPTY)
             struct.pack_into('<I', control, 24, identifiers[i])
             controls.extend(control)
         control_address = plan.alloc(controls)
@@ -221,6 +227,8 @@ def add(plan):
     plan.features['shutter_sound'] = {
         'functions': {k: hex(v | 1) for k, v in f.items()}, 'code_sizes': code_sizes,
         'pages': pages, 'state_anchor': hex(STATE_ANCHOR + 16), 'anchor_table': hex(anchor_table),
+        'setup_object': hex(SETUP_OBJECT), 'audio_busy_flag': hex(AUDIO_BUSY_FLAG),
+        'custom_sound_id': CUSTOM_SOUND_ID, 'label_slots': f'{LABEL_BASE}..{LABEL_BASE + 25}',
         'settings_count': setup_count, 'source_events': hex(source_map_addr),
         'activation_events': [hex(x) for x in ACTIVATION_EVENTS],
         'cave': {'address': hex(cave), 'trampoline_size': len(trampoline)},

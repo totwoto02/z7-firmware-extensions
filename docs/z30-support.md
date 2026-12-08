@@ -48,10 +48,9 @@ A:\SHUTTER\1.WAV ... 4.WAV
 ## 验证
 
 ```powershell
-$env:PYTHONPATH = (Join-Path (Get-Location) 'src')
-python -m unittest discover -s tests -v
-python tools/verify_liveview_gates.py --source "Z_30_0120.bin" --model z30 --preset full
+python -m pytest -v
+python tools/verify_liveview_gates.py --source "Z_30_0120.bin" --preset full
 python tools/verify_extended_features.py --source "Z_30_0120.bin"
 ```
 
-`verify_extended_features.py` 目前只面向 Z30。
+`verify_extended_features.py` 会按输入固件自动识别机型（Z30 验证 `m900` 与 WAV，Z7 验证 WAV）。

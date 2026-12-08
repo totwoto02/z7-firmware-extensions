@@ -6,11 +6,14 @@ eligibility services. Snapshot and stack RAM are synthetic; no hardware I/O.
 import argparse
 import json
 import struct
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from z30_extensions.features.liveview_dual import SPECS
 from z30_extensions.build import build
-from z30_extensions.container import extract_eg
+from z30_extensions.container import detect_model, extract_eg
 
 
 def _hooks(model, spec):
@@ -94,12 +97,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--extracted-eg', action='store_true')
-    parser.add_argument('--model', choices=['z30', 'z7'], default='z30')
+    parser.add_argument('--model', choices=['z30', 'z7'],
+                        help='Override auto-detected camera model')
     parser.add_argument('--preset', choices=['liveview-dual', 'full'], default='liveview-dual')
     args = parser.parse_args()
     supplied = args.source.read_bytes()
+    detected = detect_model(supplied, extracted=args.extracted_eg)
+    if args.model and args.model != detected:
+        parser.error(f'Model override {args.model!r} does not match detected firmware {detected!r}')
     source = supplied if args.extracted_eg else extract_eg(supplied)
-    print(json.dumps(verify(source, args.preset, args.model), indent=2))
+    print(json.dumps(verify(source, args.preset, detected), indent=2))
 
 
 if __name__ == '__main__':

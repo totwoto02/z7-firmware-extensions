@@ -40,7 +40,7 @@ class Thumb:
         self.emit('0000')
 
     def call(self, name, address):
-        self.load(3, name, address)
+        self.load(3, name, address | 1)
         self.emit('9847')
 
     def finish(self):

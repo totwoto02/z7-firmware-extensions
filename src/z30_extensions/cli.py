@@ -5,10 +5,6 @@ import json
 from pathlib import Path
 from .build import build
 from .container import extract_eg, detect_model
-from .platform import z30_120 as z30_platform
-from .platform import z7_380 as z7_platform
-
-PLATFORMS = {'z30': z30_platform, 'z7': z7_platform}
 
 
 def main(argv=None):
@@ -31,16 +27,18 @@ def main(argv=None):
         parser.error('Output or report already exists; choose fresh paths')
     try:
         supplied = args.source.read_bytes()
-        model = args.model or detect_model(supplied, extracted=args.extracted_eg)
+        detected = detect_model(supplied, extracted=args.extracted_eg)
+        if args.model and args.model != detected:
+            raise ValueError(f'Model override {args.model!r} does not match detected firmware {detected!r}')
+        model = detected
         source = supplied if args.extracted_eg else extract_eg(supplied)
         output, report = build(source, args.feature, model=model)
         report['input_kind'] = 'extracted_eg' if args.extracted_eg else 'stock_container'
         report['source_model'] = model
-        report['source_sha256'] = hashlib.sha256(supplied).hexdigest()
+        report['input_sha256'] = hashlib.sha256(supplied).hexdigest()
         if not args.extracted_eg:
-            report['container_sha256'] = hashlib.sha256(supplied).hexdigest()
+            report['container_sha256'] = report['input_sha256']
         if model == 'z7':
-            platform = PLATFORMS[model]
             report['main_payload_size'] = len(output) - 2
             report['main_payload_sha256'] = hashlib.sha256(output[:-2]).hexdigest()
             report['qemu_payload_note'] = ('The primary output is a complete EG module with its '

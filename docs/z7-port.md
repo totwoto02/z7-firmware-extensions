@@ -62,7 +62,7 @@ Z7 的存储卡是 CFexpress/XQD，固件主卡路径同样使用 `A:\`；快门
 | 直方图描述符 | 0xC1826714 | 0xA1827404 |
 | 描述符绑定表项 | 0x1073F8AC | 0x1064D68C |
 | 原始 9 个可见性掩码 | 0x444 x 9 | 0x444 x 6 + 0x440 x 3 |
-| 补丁后掩码 | 0xCCC x 9 | 0xCCC x 9 |
+| 补丁后掩码 | 0xCCC x 9 | 0xCCC x 6 + 0xCC0 x 3 |
 | 视频快门校验窗口 1 | 0x1016E150 | 0x10150770 |
 | 视频快门校验窗口 2 | 0x1016E09E | 0x101506A6 |
 
@@ -103,16 +103,17 @@ $bytes = [IO.File]::ReadAllBytes('output/EG16100380_full.BIN')
 ## 验证
 
 ```powershell
-$env:PYTHONPATH = (Join-Path (Get-Location) 'src')
-python -m unittest discover -s tests -v
-python tools/verify_liveview_gates.py --source "Z_7_0380.bin" --model z7 --preset liveview-dual
+python -m pytest -v
+python tools/verify_liveview_gates.py --source "Z_7_0380.bin" --preset liveview-dual
+python tools/verify_extended_features.py --source "Z_7_0380.bin"
 ```
 
-集成测试会在本地存在 Z_7_0380.bin 时检查：
+集成测试会在本地存在 `Z_7_0380.bin` 时检查：
 
-- 容器指纹和 MAIN 提取哈希；
-- 完整模块 CRC；
-- liveview-dual、m900、shutter-sound、full 均能重新构建且 CRC 为 0；
-- Report 中 model/firmware/preset 正确。
+- 容器指纹和 MAIN 提取哈希（含外层容器 CRC 与全部 4 个子模块 CRC）；
+- 完整模块 CRC 与 `StockImage` 尾部边界防护；
+- `liveview-dual`、`shutter-sound`、`full` 均能重新构建且 CRC 为 0，且 `m900` 被明确拒绝；
+- `liveview-dual` 掩码保留后 3 项 `0xCC0`，`shutter-sound` 的 `SETUP_OBJECT`（`0xA1837BEC`）、`AUDIO_BUSY_FLAG`（`0xA188D190`）、`CUSTOM_SOUND_ID`（`17`）和动态字符串槽（`120..145`）均符合 Z7 不变量；
+- Report 中 model/firmware/preset 与输入/容器摘要正确。
 
 verify_liveview_gates.py 使用 Unicorn 执行两个门控窗口的全部 256 个 DISP 值，验证原厂行为和补丁行为。

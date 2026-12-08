@@ -40,16 +40,17 @@ Z7 的默认 `full` 预设包含同屏和自定义声音，也可通过 `livevie
 `A:\SHUTTER\4.WAV`。声音格式为 8000 Hz、单声道、16 位 PCM，最长 1.08 秒，
 详见[声音说明](docs/shutter-sound.md)。
 
-**注意：CFexpress/XQD 卡根目录的 SHUTTER.WAV 声音资源是必须的，否则无法正常启用该功能；SHUTTER 目录及其目录内文件可以空缺。**
+**注意：未在 `Sound file` 选择其他文件前直接开启开关时，会默认加载卡根目录的 `SHUTTER.WAV`；若先在 `Sound file` 中选中并成功加载 `SHUTTER/1.WAV` 至 `4.WAV` 之一，即使根目录无 `SHUTTER.WAV` 也可正常启用。**
 
-转换短 PCM WAV：
+转换短 PCM WAV 或生成内置合成示例：
 
 ```powershell
 python tools/prepare_wav.py input.wav SHUTTER.WAV
+python tools/prepare_wav.py --example 1 SHUTTER.WAV
 ```
 
 转换器使用线性插值；高采样率音频可先用带抗混叠滤波的重采样器处理。仓库不附第三方
-音频，脚本中的 `example(slot)` 可生成合成示例。
+音频，可通过 `--example 1..4`（或脚本中的 `example(slot)`）生成合成示例。
 
 ## Z30 C 1.20 支持
 
@@ -71,7 +72,7 @@ Z30 详见[Z30 原始说明](docs/z30-support.md)。
 - [离线验证方法与限制](docs/verification.md)
 - [许可证范围与第三方说明](THIRD_PARTY_NOTICES.md)
 
-除声音实现的四个文件外，本项目原创代码与文档采用 [MIT](LICENSE)。声音实现采用
+除声音实现的八个文件（Z30 与 Z7 各四个，见 `THIRD_PARTY_NOTICES.md`）外，本项目原创代码与文档采用 [MIT](LICENSE)。声音实现采用
 [Wonder Lantern Community License](licenses/Wonder-Lantern.txt)，包含免费分发等
 条件；使用或分发组合代码时须同时遵守相应条款。
 

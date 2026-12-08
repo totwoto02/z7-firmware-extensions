@@ -20,7 +20,7 @@ def build(source, preset='full', model='z30'):
     if preset == 'liveview-dual':
         return build_dual(source, model=model)
     plan = Plan(source, platform)
-    if preset in ('full', 'liveview-dual'):
+    if preset == 'full':
         dual, report = build_dual(source, model=model)
         plan.tail.extend(dual[len(source) - 2:-2])
         plan.edits.extend(Edit(int(e['offset'], 16), bytes.fromhex(e['expected_hex']),

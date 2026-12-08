@@ -63,8 +63,25 @@ def example(slot):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('source',type=Path);p.add_argument('output',type=Path)
+    p.add_argument('--example',type=int,choices=(1,2,3,4),
+                   help='Generate built-in synthetic shutter sound example slot (1..4)')
+    p.add_argument('paths',nargs='+',type=Path,
+                   help='Either <source> <output>, or <output> when --example is used')
     a=p.parse_args()
-    payload=prepare(a.source)
-    with a.output.open('xb') as f:f.write(payload)
-    print('Created',a.output,'8 kHz / mono / signed 16-bit /',len(payload),'bytes')
+    try:
+        if a.example is not None:
+            if len(a.paths)!=1:
+                p.error('Provide only <output> when using --example')
+            output=a.paths[0]
+            payload=example(a.example)
+        else:
+            if len(a.paths)!=2:
+                p.error('Provide <source> and <output>, or use --example <1..4> <output>')
+            source,output=a.paths
+            payload=prepare(source)
+        with output.open('xb') as f:f.write(payload)
+    except FileExistsError:
+        p.exit(1,f'Error: output already exists: {output}\n')
+    except (ValueError,OSError) as error:
+        p.exit(1,f'Error: {error}\n')
+    print('Created',output,'8 kHz / mono / signed 16-bit /',len(payload),'bytes')

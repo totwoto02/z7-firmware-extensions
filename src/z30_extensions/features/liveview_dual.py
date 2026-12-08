@@ -34,7 +34,7 @@ SPECS = {
         'histogram': 0xA1827404,
         'binding': 0x1064D610 + 31 * 4,
         'masks_expected': (0x444,) * 6 + (0x440,) * 3,
-        'masks_replacement': (0xCCC,) * 9,
+        'masks_replacement': (0xCCC,) * 6 + (0xCC0,) * 3,
         'video_stock_windows': (
             (0x10150770, bytes.fromhex('934b10330fe0019d')),
             (0x101506A6, bytes.fromhex('10d1')),

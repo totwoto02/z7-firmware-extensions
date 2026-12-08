@@ -137,7 +137,9 @@ def audio_code(addresses, path_table, anchor_table):
             push {{r4-r6,lr}}; mov r5,r0; mov r6,r1; {call('get')} mov r4,r0;
             cmp r4,#0; beq done; {c('r0',0x04180022)} cmp r5,r0; beq started;
             adds r0,#1; cmp r5,r0; bne done;
-            ldr r0,[r6,#4]; cmp r0,#0; bne failed;
+            ldr r0,[r6,#4]; cmp r0,#0; beq check_pending;
+            ldr r0,[r4,#{BUSY}]; cmp r0,#4; bne failed;
+            check_pending:
             ldr r0,[r4,#{PENDING}]; cmp r0,#1; bne idle;
             ldr r0,[r4,#{ENABLED}]; cmp r0,#1; bne idle;
             movs r0,#0; str r0,[r4,#{PENDING}]; movs r0,#2; str r0,[r4,#{BUSY}];
