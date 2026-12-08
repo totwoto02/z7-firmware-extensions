@@ -6,7 +6,7 @@ from .platform import z30_120 as z30_platform
 from .platform import z7_380 as z7_platform
 
 PLATFORMS = {'z30': z30_platform, 'z7': z7_platform}
-PRESETS = ('full', 'liveview-dual', 'm900', 'shutter-sound')
+PRESETS = ('full', 'liveview-dual', 'm900', 'shutter-sound', 'film-sim')
 
 
 def build(source, preset='full', model='z30'):
@@ -16,6 +16,8 @@ def build(source, preset='full', model='z30'):
         raise ValueError('Unknown camera model')
     if preset == 'm900' and model == 'z7':
         raise ValueError('m900 is not supported on Nikon Z7 C 3.80 (no native 900-second shutter subsystem)')
+    if preset == 'film-sim' and model != 'z7':
+        raise ValueError('film-sim is currently only supported on Nikon Z7 C 3.80')
     platform = PLATFORMS[model]
     if preset == 'liveview-dual':
         return build_dual(source, model=model)
@@ -35,6 +37,9 @@ def build(source, preset='full', model='z30'):
         else:
             from .features.shutter_sound_z7 import add as add_sound
         add_sound(plan)
+    if preset == 'film-sim':
+        from .features.film_sim_z7 import add as add_film_sim
+        add_film_sim(plan)
     output, report = plan.finish()
     for address, expected in DUAL_SPECS[model]['video_stock_windows']:
         if output[address - platform.BASE:address - platform.BASE + len(expected)] != expected:

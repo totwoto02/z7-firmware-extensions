@@ -10,7 +10,7 @@ from .container import extract_eg, detect_model
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('feature', nargs='?', default='full',
-                        choices=['full', 'liveview-dual', 'm900', 'shutter-sound'])
+                        choices=['full', 'liveview-dual', 'm900', 'shutter-sound', 'film-sim'])
     parser.add_argument('--source', type=Path, required=True,
                         help='Original Z_30_0120.bin / Z_7_0380.bin, SHA-256 checked before decoding')
     parser.add_argument('--extracted-eg', action='store_true',

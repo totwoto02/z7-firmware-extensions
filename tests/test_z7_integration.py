@@ -77,6 +77,52 @@ class Z7IntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build(self.stock, 'm900', model='z7')
 
+    def test_z7_film_sim_preset_and_cube_lut_interface(self):
+        from z30_extensions.features.film_sim_z7 import (
+            BLOCK_SIZE, CREATIVE_EXTRA_20, TABLE_28X8, TARGET_GROUP_INDEX,
+            build_classic_chrome_block, fit_cube_lut_to_z7_block, parse_cube_lut,
+        )
+
+        output, report = build(self.stock, 'film-sim', model='z7')
+        self.assertEqual(binascii.crc_hqx(output, 0), 0)
+        self.assertEqual(report['preset'], 'film-sim')
+        self.assertIn('film_sim', report['features'])
+        self.assertNotIn('liveview_dual', report['features'])
+        self.assertNotIn('shutter_sound', report['features'])
+        self.assertNotIn('m900', report['features'])
+        fs = report['features']['film_sim']
+        self.assertEqual(fs['profile'], 'Classic Chrome')
+        self.assertEqual(fs['replaced_slot'], 'Toy')
+        self.assertFalse(fs['menu_name_modified'])
+        self.assertEqual(fs['block_size'], BLOCK_SIZE)
+
+        # Verify all 27 unrelated slots in 0x11712DC8 remain byte-identical to stock.
+        for slot in range(28):
+            off = (TABLE_28X8 + slot * 32) - z7_380.BASE
+            if slot == TARGET_GROUP_INDEX:
+                self.assertNotEqual(output[off:off + 32], self.stock[off:off + 32])
+            else:
+                self.assertEqual(output[off:off + 32], self.stock[off:off + 32])
+        for cidx in range(20):
+            off = (CREATIVE_EXTRA_20 + cidx * 4) - z7_380.BASE
+            if cidx == 11:
+                self.assertNotEqual(output[off:off + 4], self.stock[off:off + 4])
+            else:
+                self.assertEqual(output[off:off + 4], self.stock[off:off + 4])
+
+        # Verify .cube 3D LUT parser & fitter round-trip on an identity 2x2x2 LUT.
+        cube_text = (
+            'TITLE "Identity"\n'
+            'LUT_3D_SIZE 2\n'
+            '0.0 0.0 0.0\n1.0 0.0 0.0\n0.0 1.0 0.0\n1.0 1.0 0.0\n'
+            '0.0 0.0 1.0\n1.0 0.0 1.0\n0.0 1.0 1.0\n1.0 1.0 1.0\n'
+        )
+        size, triples = parse_cube_lut(cube_text)
+        self.assertEqual((size, len(triples)), (2, 8))
+        base = build_classic_chrome_block(z7_380.StockImage(self.stock))
+        fitted = fit_cube_lut_to_z7_block(size, triples, base)
+        self.assertEqual(len(fitted), BLOCK_SIZE)
+
     def test_cli_report_hashes_and_model_mismatch_guard(self):
         with tempfile.TemporaryDirectory() as tmp:
             out_bin = Path(tmp) / 'EG16100380.BIN'
