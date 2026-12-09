@@ -15,9 +15,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
-from z30_extensions.build import build
-from z30_extensions.container import extract_eg
-from z30_extensions.features.film_sim_z7 import (
+from z7_extensions.build import build
+from z7_extensions.container import extract_eg
+from z7_extensions.features.film_sim import (
     BLOCK_SIZE,
     EXTRA_OFFSET,
     GET_PC_TABLES_FN,
@@ -26,7 +26,7 @@ from z30_extensions.features.film_sim_z7 import (
     Z7_SECTOR_BT601_DEG,
     build_classic_chrome_block,
 )
-from z30_extensions.platform.z7_380 import BASE, StockImage
+from z7_extensions.platform.z7_380 import BASE, StockImage
 
 
 def apply_block_to_rgb_array(rgb_u8, block):
@@ -147,7 +147,7 @@ def verify_unicorn(stock_bytes):
         UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_A15,
     )
 
-    candidate, report = build(stock_bytes, 'film-sim', model='z7')
+    candidate, report = build(stock_bytes, 'film-sim')
     fs = report['features']['film_sim']
     expected_block_addr = int(fs['block_address'], 16)
 

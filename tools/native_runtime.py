@@ -1,64 +1,35 @@
-"""Small optional Unicorn fixture for target functions, with explicit RAM input.
+"""Small optional Unicorn fixture for Nikon Z7 C 3.80 target functions.
 
 No filesystem, camera, MMIO or GPU model. Initialized stock scatter bytes are
-copied by the fixture; property storage is seeded from native descriptors.
+copied by the fixture; property storage is seeded from native Z7 descriptors.
 """
 import struct
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB
 from unicorn.arm_const import *
-from z30_extensions.platform import z30_120, z7_380
+from z7_extensions.platform import z7_380
 
 RAM, STACK, STOP = 0x50000000, 0x60000000, 0x600FF000
 
-MODEL_CONFIG = {
-    'z30': {
-        'platform': z30_120,
-        'scatter_map_base': 0xC1800000,
-        'scatter_map_size': 0x100000,
-        'log_stub': 0x10236DD8,
-        'extra_ptr': (0xC2ABCA34, z30_120.BASE + 0x1F61B61),
-        'prop_groups': 0x114F774C,
-        'prop_group_limit': 0x56,
-        'prop_descriptors': 0x114EB97C,
-    },
-    'z7': {
-        'platform': z7_380,
-        'scatter_map_base': 0xA1800000,
-        'scatter_map_size': 0x200000,
-        'log_stub': None,
-        'extra_ptr': None,
-        'prop_groups': 0x114D8D9C,
-        'prop_group_limit': 0x56,
-        'prop_descriptors': 0x114D09AC,
-    },
-}
+SCATTER_MAP_BASE = 0xA1800000
+SCATTER_MAP_SIZE = 0x200000
+PROP_GROUPS = 0x114D8D9C
+PROP_GROUP_LIMIT = 0x56
+PROP_DESCRIPTORS = 0x114D09AC
 
 
 class Context:
-    def __init__(self, stock, image, model='z30'):
-        if model not in MODEL_CONFIG:
-            raise ValueError(f'Unsupported model: {model}')
-        self.cfg = cfg = MODEL_CONFIG[model]
-        platform = cfg['platform']
-        self.stock = platform.StockImage(stock)
+    def __init__(self, stock, image):
+        self.stock = z7_380.StockImage(stock)
         self.u = u = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         u.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A15)
-        u.mem_map(platform.BASE, (len(image) + 4095) & ~4095)
-        u.mem_write(platform.BASE, image)
+        u.mem_map(z7_380.BASE, (len(image) + 4095) & ~4095)
+        u.mem_write(z7_380.BASE, image)
         u.mem_map(RAM, 0x100000)
         u.mem_map(STACK, 0x100000)
-        u.mem_map(cfg['scatter_map_base'], cfg['scatter_map_size'])
-        source, destination, size, _ = platform.SCATTER
-        u.mem_write(destination, image[source - platform.BASE:source - platform.BASE + size])
+        u.mem_map(SCATTER_MAP_BASE, SCATTER_MAP_SIZE)
+        source, destination, size, _ = z7_380.SCATTER
+        u.mem_write(destination, image[source - z7_380.BASE:source - z7_380.BASE + size])
         self.mapped = {p for a, b, _ in u.mem_regions() for p in range(a, b + 1, 4096)}
-        if cfg['extra_ptr'] is not None:
-            ptr_addr, ptr_val = cfg['extra_ptr']
-            self.map(ptr_addr, 4)
-            u.mem_write(ptr_addr, struct.pack('<I', ptr_val))
-        if cfg['log_stub'] is not None:
-            def log(emulator, address, size, data):
-                emulator.reg_write(UC_ARM_REG_PC, emulator.reg_read(UC_ARM_REG_LR))
-            u.hook_add(UC_HOOK_CODE, log, begin=cfg['log_stub'], end=cfg['log_stub'])
         self.properties = {}
 
     def map(self, address, size):
@@ -68,11 +39,11 @@ class Context:
                 self.mapped.add(page)
 
     def seed(self, key, value=None):
-        offset = self.cfg['prop_groups'] + (key >> 8) * 28 + 12
+        offset = PROP_GROUPS + (key >> 8) * 28 + 12
         start, count = struct.unpack('<2H', self.stock.read(offset, 4))
-        if key >> 8 >= self.cfg['prop_group_limit'] or key & 255 >= count:
+        if key >> 8 >= PROP_GROUP_LIMIT or key & 255 >= count:
             raise ValueError('Unknown property descriptor')
-        kind, length, storage, source = self.stock.words(self.cfg['prop_descriptors'] + (start + (key & 255)) * 16, 4)
+        kind, length, storage, source = self.stock.words(PROP_DESCRIPTORS + (start + (key & 255)) * 16, 4)
         self.map(storage, length)
         self.u.mem_write(storage, self.stock.read(source, length))
         self.properties[key] = (storage, length)

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LicenseRef-Wonder-Lantern-Community
-# Copyright (c) 2026 Z30 Firmware Extensions contributors
+# Copyright (c) 2026 Z7 Firmware Extensions contributors
 # See licenses/Wonder-Lantern.txt and THIRD_PARTY_NOTICES.md.
-"""Native Z7 C 3.80 sound menu UI routines."""
-from .sound_layout_z7 import *
+"""Native Nikon Z7 C 3.80 sound menu UI routines."""
+from .sound_layout import *
 from ..assembly import constant, invoke
 
 def ui_code(f, strings, fixed, file_names, errors, file_ids, switch_ids, anchor_table, template, child_templates):

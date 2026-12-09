@@ -40,8 +40,8 @@ MAGIC = 0x5A33534E
 BUSY, ENABLED, LENGTH, SELECTED, PENDING, RESULT = 32, 36, 40, 44, 48, 52
 SUCCESS = 0x04390080
 
-# Control IDs initially use the same values as Z30.  The Z7 builder scans the
-# stock page table and rejects collisions before writing an image.
+# Custom control IDs; the Z7 builder scans the stock page table and rejects
+# collisions before writing an image.
 ROOT_IDS = (0x2222, 0x2224, 0x2226, 0x224E)
 FILE_IDS = (0x2250, 0x2265, 0x22B1, 0x2280, 0x2290)
 SWITCH_IDS = (0x23F6, 0x23F8)

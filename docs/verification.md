@@ -12,7 +12,7 @@ python -m unittest discover -s tests -v
 ```
 
 覆盖输入身份、容器与模块 CRC、补丁边界与重叠、原字节校验、追加对齐、含 CRC 容量检查、Thumb 指令生成与汇编护栏、
-Z7 容器识别、Z7 MAIN 提取、Z7 各 preset 构建、关键地址/槽位不变量以及 CLI 报告校验。
+Z7 容器识别、Z7 MAIN 提取、Z7 各预设构建、关键地址/槽位不变量以及 CLI 报告校验。
 
 ## Z7 原厂指令执行检查
 
@@ -30,10 +30,10 @@ python tools/preview_film_sim.py --source "Z_7_0380.bin" --verify-unicorn
 
 | 检查器 | 覆盖内容 | 限制 |
 | --- | --- | --- |
-| `verify_liveview_gates.py` | 两个原厂与补丁 DISP 判断窗口、256 种值、续接地址、栈及保存寄存器（自动识别 Z7/Z30） | 使用合成 RAM，在原厂后续绘制服务前停止 |
-| `verify_extended_features.py` | Z7 的 WAV `validate` / `convert` 校验与全链路 21 个声音函数 / 6 处钩子仿真（含原生 `sound_id` 范围检查、`AUDIO_BUSY_FLAG`、连拍打断、第 411 页设置菜单、槽位隔离、`open` 清错与 `action` 全分支；Z30 包含 `m900` 与 WAV） | 使用合成 RAM 与桩函数，不覆盖真实扬声器或文件系统 |
+| `verify_liveview_gates.py` | 两个原厂与补丁 DISP 判断窗口、256 种值、续接地址、栈及保存寄存器 | 使用合成 RAM，在原厂后续绘制服务前停止 |
+| `verify_extended_features.py` | Z7 的 WAV `validate` / `convert` 校验与全链路 21 个声音函数 / 6 处钩子仿真（含原生 `sound_id` 范围检查、`AUDIO_BUSY_FLAG`、连拍打断、数据缓存清理、原子状态机、第 411 页设置菜单、槽位隔离、`open` 清错与 `action` 全分支） | 使用合成 RAM 与桩函数，不覆盖真实扬声器或文件系统 |
 | `preview_film_sim.py --verify-unicorn` | 执行 Z7 原生 `get_pc_tables`（`0x10194038`）全部 28 个优化校准槽位，核对仅 `Toy`（第 19 组）9 个指针重定向、其余 27 槽逐字节不变 | 不验证真机图像信号处理器实际出图观感 |
-| `tests/test_z7_integration.py` | 容器 SHA-256、MAIN payload 哈希、完整 EG CRC、Z7 `liveview-dual`/`shutter-sound`/`full`/`film-sim` 构建、`m900` 拒绝、S 曲线正斜率与 `.cube` 恒等表三线性拟合、32 MiB 容量护栏、设置页/忙碌标志/声音槽/动态槽不变量及 `prepare_wav.py` 异常处理 | 需要本地存在 `Z_7_0380.bin`；不执行相机硬件 |
+| `tests/test_z7_integration.py` | 容器 SHA-256、MAIN payload 哈希、完整 EG CRC、`liveview-dual`/`shutter-sound`/`full`/`film-sim` 构建、未知预设拒绝、S 曲线正斜率与 `.cube` 恒等表三线性拟合、32 MiB 容量护栏、设置页/忙碌标志/声音槽/动态槽不变量及 `prepare_wav.py` 异常处理 | 需要本地存在 `Z_7_0380.bin`；不执行相机硬件 |
 
 构建器还核对匹配固件、修改前字节、窗口重叠、含 CRC 容量、CRC 和视频快门原厂窗口。JSON
 构建报告记录解包模块摘要（`source_sha256`）、容器摘要（`container_sha256`）、补丁 offset 和输出摘要。

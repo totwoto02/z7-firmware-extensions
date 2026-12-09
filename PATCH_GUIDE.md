@@ -1,6 +1,6 @@
 # Z7 固件 patch 简单指引
 
-目前主要支持 **Z7 原版 C 3.80 固件**。Z7 默认 `full` 预设加入直方图＋水平仪同屏和自定义快门声音；另提供实验性 `film-sim` 预设（Classic Chrome，替换 `Toy` 创意优化校准槽位）。M 档 900 秒曝光仅支持 Z30 C 1.20，初代 Z7 无原生 900 秒快门子系统。Z30 C 1.20 仍保留支持，见 [Z30 支持说明](docs/z30-support.md)。
+本项目仅支持 **Nikon Z7 原版 C 3.80 固件**。默认 `full` 预设加入直方图＋水平仪同屏和自定义快门声音；另提供实验性 `film-sim` 预设（Classic Chrome，替换 `Toy` 创意优化校准槽位）。
 
 ## 1. 准备文件
 
@@ -41,7 +41,3 @@ python patch.py full --source "Z_7_0380.bin" --output "output/EG16100380.BIN"
 - **Output or report already exists**：移走 output 中之前生成的 BIN 和 JSON，再运行；程序不会覆盖旧文件。
 
 这是实验性固件修改，离线检查不保证所有相机行为。
-
-## Z30 C 1.20
-
-Z30 的支持说明与旧版命令已移到 [docs/z30-support.md](docs/z30-support.md)。

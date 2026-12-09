@@ -1,11 +1,11 @@
 """Compose feature edits against one stock source and a shared aligned tail."""
 from .patch import Edit, apply_patch
-from .platform import z30_120 as z30_platform
+from .platform import z7_380 as z7_platform
 
 
 class Plan:
     def __init__(self, source, platform=None):
-        self.platform = platform or z30_platform
+        self.platform = platform or z7_platform
         self.image = self.platform.StockImage(source)
         self.source = self.image.data
         self.tail = bytearray()

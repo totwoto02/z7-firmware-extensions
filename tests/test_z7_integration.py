@@ -8,11 +8,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from z30_extensions.build import build
-from z30_extensions.cli import main as cli_main
-from z30_extensions.container import detect_model, extract_eg, Z7_CONTAINER_SHA256
-from z30_extensions.features import sound_layout_z7 as sl
-from z30_extensions.platform import z7_380
+from z7_extensions.build import build
+from z7_extensions.cli import main as cli_main
+from z7_extensions.container import CONTAINER_SHA256, extract_eg, validate_stock_input
+from z7_extensions.features import sound_layout as sl
+from z7_extensions.platform import z7_380
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / 'Z_7_0380.bin'
@@ -28,8 +28,8 @@ class Z7IntegrationTests(unittest.TestCase):
         cls.stock = extract_eg(cls.container)
 
     def test_container_detection_and_extraction(self):
-        self.assertEqual(hashlib.sha256(self.container).hexdigest(), Z7_CONTAINER_SHA256)
-        self.assertEqual(detect_model(self.container), 'z7')
+        self.assertEqual(hashlib.sha256(self.container).hexdigest(), CONTAINER_SHA256)
+        self.assertEqual(validate_stock_input(self.container), 'z7')
         self.assertEqual(len(self.stock), 33052090)
         self.assertEqual(hashlib.sha256(self.stock).hexdigest(), STOCK_FULL_SHA256)
         self.assertEqual(hashlib.sha256(self.stock[:-2]).hexdigest(), STOCK_MAIN_SHA256)
@@ -43,13 +43,12 @@ class Z7IntegrationTests(unittest.TestCase):
     def test_supported_presets_rebuild_cleanly(self):
         for preset in ('liveview-dual', 'shutter-sound', 'full'):
             with self.subTest(preset=preset):
-                output, report = build(self.stock, preset, model='z7')
+                output, report = build(self.stock, preset)
                 self.assertEqual(binascii.crc_hqx(output, 0), 0)
                 self.assertEqual(report['model'], 'Nikon Z7')
                 self.assertEqual(report['firmware'], 'C 3.80')
                 self.assertEqual(report['preset'], preset)
                 self.assertGreater(len(output), len(self.stock))
-                self.assertNotIn('m900', report['features'])
                 if preset in ('liveview-dual', 'full'):
                     self.assertIn('liveview_dual', report['features'])
                     mask_addr = int(report['features']['liveview_dual']['mask_rom_address'], 16)
@@ -73,23 +72,22 @@ class Z7IntegrationTests(unittest.TestCase):
                 if preset == 'shutter-sound':
                     self.assertNotIn('liveview_dual', report['features'])
 
-    def test_z7_m900_preset_rejected(self):
+    def test_unknown_preset_rejected(self):
         with self.assertRaises(ValueError):
-            build(self.stock, 'm900', model='z7')
+            build(self.stock, 'unknown-preset')
 
     def test_z7_film_sim_preset_and_cube_lut_interface(self):
-        from z30_extensions.features.film_sim_z7 import (
+        from z7_extensions.features.film_sim import (
             BLOCK_SIZE, CREATIVE_EXTRA_20, TABLE_28X8, TARGET_GROUP_INDEX,
             build_classic_chrome_block, fit_cube_lut_to_z7_block, parse_cube_lut,
         )
 
-        output, report = build(self.stock, 'film-sim', model='z7')
+        output, report = build(self.stock, 'film-sim')
         self.assertEqual(binascii.crc_hqx(output, 0), 0)
         self.assertEqual(report['preset'], 'film-sim')
         self.assertIn('film_sim', report['features'])
         self.assertNotIn('liveview_dual', report['features'])
         self.assertNotIn('shutter_sound', report['features'])
-        self.assertNotIn('m900', report['features'])
         fs = report['features']['film_sim']
         self.assertEqual(fs['profile'], 'Classic Chrome')
         self.assertEqual(fs['replaced_slot'], 'Toy')
@@ -113,7 +111,7 @@ class Z7IntegrationTests(unittest.TestCase):
         # Verify Z7 capacity ceiling never crosses 0x12000000 (32 MiB boundary).
         self.assertEqual(z7_380.BASE + z7_380.CAPACITY, 0x12000000)
         # Verify Classic Chrome extra RGB curve has a positive S-curve (midtone slope > linear 32.0/step).
-        from z30_extensions.features.film_sim_z7 import EXTRA_OFFSET, _build_extra_rgb_curve
+        from z7_extensions.features.film_sim import EXTRA_OFFSET, _build_extra_rgb_curve
         cc_curve = struct.unpack('<387H', _build_extra_rgb_curve())
         g_vals = [cc_curve[i * 3 + 1] for i in range(129)]
         self.assertGreater((g_vals[80] - g_vals[48]) / 32.0, 32.0)
@@ -144,20 +142,22 @@ class Z7IntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_cube_lut('LUT_3D_SIZE 1\n0.0 0.0 0.0\n')
 
-    def test_cli_report_hashes_and_model_mismatch_guard(self):
+    def test_cli_report_hashes_and_wrong_firmware_guard(self):
         with tempfile.TemporaryDirectory() as tmp:
             out_bin = Path(tmp) / 'EG16100380.BIN'
             out_json = out_bin.with_suffix('.json')
             self.assertEqual(cli_main(['full', '--source', str(FIRMWARE), '--output', str(out_bin)]), 0)
             report = json.loads(out_json.read_text(encoding='utf-8'))
             self.assertEqual(report['source_sha256'], STOCK_FULL_SHA256)
-            self.assertEqual(report['container_sha256'], Z7_CONTAINER_SHA256)
-            self.assertEqual(report['input_sha256'], Z7_CONTAINER_SHA256)
+            self.assertEqual(report['container_sha256'], CONTAINER_SHA256)
+            self.assertEqual(report['input_sha256'], CONTAINER_SHA256)
             self.assertEqual(report['main_payload_size'], len(out_bin.read_bytes()) - 2)
-            # Mismatched --model override must fail cleanly.
+            # Non-stock input must fail cleanly without creating output.
+            bad_src = Path(tmp) / 'wrong.bin'
+            bad_src.write_bytes(b'not a stock Z7 firmware')
             bad_out = Path(tmp) / 'bad.BIN'
             with self.assertRaises(SystemExit) as ctx:
-                cli_main(['full', '--source', str(FIRMWARE), '--model', 'z30', '--output', str(bad_out)])
+                cli_main(['full', '--source', str(bad_src), '--output', str(bad_out)])
             self.assertNotEqual(ctx.exception.code, 0)
             self.assertFalse(bad_out.exists())
 

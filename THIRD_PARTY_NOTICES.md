@@ -4,20 +4,16 @@
 
 除以下声音实现文件外，本项目原创代码与文档采用 [MIT License](LICENSE)：
 
-- `src/z30_extensions/features/shutter_sound.py`
-- `src/z30_extensions/features/sound_audio.py`
-- `src/z30_extensions/features/sound_ui.py`
-- `src/z30_extensions/features/sound_layout.py`
-- `src/z30_extensions/features/shutter_sound_z7.py`
-- `src/z30_extensions/features/sound_audio_z7.py`
-- `src/z30_extensions/features/sound_ui_z7.py`
-- `src/z30_extensions/features/sound_layout_z7.py`
+- `src/z7_extensions/features/shutter_sound.py`
+- `src/z7_extensions/features/sound_audio.py`
+- `src/z7_extensions/features/sound_ui.py`
+- `src/z7_extensions/features/sound_layout.py`
 
 上述文件采用 [Wonder Lantern Community License](licenses/Wonder-Lantern.txt)。该许可证允许使用、修改和免费分发，禁止收费分发，并要求公开分发的修改版本提供同许可证源码。完整条件以随附许可证为准。由于包含收费分发限制，该部分不是 OSI 意义上的开放源代码许可。
 
 ## Wonder-Lantern
 
-[Wonder-Lantern](https://github.com/vic2349/Wonder-Lantern) 是自定义电子快门声音功能的参考项目。本项目提供面向 Z7 与 Z30 的独立实现，不包含其 Z6 固件、SHCORE 二进制或示例音频，也不是官方 Wonder-Lantern 发布。
+[Wonder-Lantern](https://github.com/vic2349/Wonder-Lantern) 是自定义电子快门声音功能的参考项目。本项目提供面向 Nikon Z7 C 3.80 的独立实现，不包含其 Z6 固件、SHCORE 二进制或示例音频，也不是官方 Wonder-Lantern 发布。
 
 随附许可证保留其原始名称与版权声明；本项目声音实现的版权归本项目贡献者所有。
 

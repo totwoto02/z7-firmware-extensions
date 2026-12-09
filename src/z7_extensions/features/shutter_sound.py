@@ -2,9 +2,9 @@
 """Z7 sound menu and native SD-WAV audio hooks."""
 import struct
 from ..assembly import assemble, constant, invoke, jump
-from .sound_layout_z7 import *
-from .sound_audio_z7 import audio_code
-from .sound_ui_z7 import ui_code
+from .sound_layout import *
+from .sound_audio import audio_code
+from .sound_ui import ui_code
 
 
 def _config_code(f, parser=0x1006B794):
@@ -237,10 +237,10 @@ def add(plan):
         'sample_format': '8 kHz, mono, signed 16-bit, canonical 44-byte WAV, <=1.08 seconds',
         'card_type': 'CFexpress/XQD (A:)',
         'hardware_assumptions': {
-            'sensor': 'Z7 FX/45.7MP vs Z30 DX/20.9MP; image pipeline is not modified',
+            'sensor': 'Nikon Z7 FX/45.7MP; image pipeline is not modified by shutter-sound',
             'card': 'CFexpress/XQD primary slot A:',
-            'shutter': 'Z7 has mechanical/electronic shutter; shot callback layout was re-mapped',
-            'display': 'Z7 native geometry tables were checked; 72..702 style rectangles exist on Z7',
+            'shutter': 'Nikon Z7 mechanical/electronic shutter; shot callback hooked at 0x10072728',
+            'display': 'Z7 native geometry tables verified (72..702 style menu rectangles)',
         },
         'card_paths': ['SHUTTER.WAV'] + [f'SHUTTER/{i}.WAV' for i in range(1, 5)],
         'physical_menu_audio_verified': False,

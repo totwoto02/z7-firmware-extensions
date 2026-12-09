@@ -1,10 +1,10 @@
 import binascii
 import unittest
 
-from z30_extensions.assembly import constant, jump
-from z30_extensions.patch import Edit, apply_patch
-from z30_extensions.platform.z30_120 import StockImage, sha256
-from z30_extensions.thumb import Thumb
+from z7_extensions.assembly import constant, jump
+from z7_extensions.patch import Edit, apply_patch
+from z7_extensions.platform.z7_380 import StockImage, sha256
+from z7_extensions.thumb import Thumb
 
 
 class PatchTests(unittest.TestCase):

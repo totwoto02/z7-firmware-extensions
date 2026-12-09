@@ -3,18 +3,18 @@ import unittest
 from importlib.resources import files
 from unittest.mock import patch
 
-from z30_extensions.container import ZERO_ANCHOR, extract_eg, recover_mask
+from z7_extensions.container import ZERO_ANCHOR, extract_eg, recover_mask
 
 
 class ContainerTests(unittest.TestCase):
     def test_wrong_input_rejected_before_decoder(self):
-        with patch('z30_extensions.container.decode_body') as decode:
+        with patch('z7_extensions.container.decode_body') as decode:
             with self.assertRaisesRegex(ValueError, 'SHA-256'):
                 extract_eg(b'wrong firmware')
             decode.assert_not_called()
 
     def test_mask_recovery_with_independent_synthetic_tables(self):
-        samples = json.loads(files('z30_extensions.platform').joinpath('z30_120_zero_samples.json').read_text())
+        samples = json.loads(files('z7_extensions.platform').joinpath('z7_380_zero_samples.json').read_text())
         self.assertEqual(len(samples), 511)
         body = bytearray(max(samples + [ZERO_ANCHOR + 255]) + 1)
         a = [(i * 37 + 19) & 255 for i in range(256)]

@@ -1,4 +1,4 @@
-"""Optional native gate execution. Requires caller's stock EG/MAIN file and Unicorn.
+"""Optional native Nikon Z7 C 3.80 DISP gate execution. Requires stock Z_7_0380.bin and Unicorn.
 
 Stops at the native accept/reject continuation, before downstream drawing or
 eligibility services. Snapshot and stack RAM are synthetic; no hardware I/O.
@@ -11,44 +11,29 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
-from z30_extensions.features.liveview_dual import SPECS
-from z30_extensions.build import build
-from z30_extensions.container import detect_model, extract_eg
+from z7_extensions.build import build
+from z7_extensions.container import extract_eg, validate_stock_input
+from z7_extensions.features.liveview_dual import HOOKS, SNAPSHOT, STATE_OFFSET
+from z7_extensions.platform import z7_380
 
 
-def _hooks(model, spec):
-    if model == 'z30':
-        return (
-            (spec['gate'], spec['gate_expected'], True, 0x1044FF7E, 0x1044FFA4),
-            (spec['widget_gate'], spec['widget_expected'], False, 0x1036E8BC, 0x1036E8C4),
-        )
-    if model == 'z7':
-        return (
-            (spec['gate'], spec['gate_expected'], True, 0x103EBB7A, 0x103EBBA0),
-            (spec['widget_gate'], spec['widget_expected'], False, 0x1036D594, 0x1036D59C),
-        )
-    raise ValueError('Unknown model')
-
-
-def verify(source, preset='liveview-dual', model='z30'):
+def verify(source, preset='liveview-dual'):
     from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
     from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A15, UC_ARM_REG_R0,
                                    UC_ARM_REG_R4, UC_ARM_REG_SP, UC_ARM_REG_LR)
-    spec = SPECS[model]
-    platform = spec['platform']
-    candidate, report = build(source, preset, model=model)
+    candidate, report = build(source, preset)
     count = 0
     stack = 0x50000000
     initial_sp = stack + 0x800
     saved_r4, saved_lr = 0x12345678, stack + 0x101
-    for site, _, prologue, yes, no in _hooks(model, spec):
+    for site, _, prologue, yes, no in HOOKS:
         results = []
         for image in (source, candidate):
             u = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
             u.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A15)
-            u.mem_map(platform.BASE, (len(image) + 4095) & ~4095)
-            u.mem_write(platform.BASE, image)
-            u.mem_map(spec['snapshot'] & ~4095, 4096)
+            u.mem_map(z7_380.BASE, (len(image) + 4095) & ~4095)
+            u.mem_write(z7_380.BASE, image)
+            u.mem_map(SNAPSHOT & ~4095, 4096)
             u.mem_map(stack, 4096)
             hit = []
 
@@ -61,9 +46,8 @@ def verify(source, preset='liveview-dual', model='z30'):
             image_results = []
             for disp in range(256):
                 hit.clear()
-                u.mem_write(spec['snapshot'] + 0x18A if model == 'z7' else spec['snapshot'] + 0x196,
-                            bytes([disp]))
-                u.reg_write(UC_ARM_REG_R0, spec['snapshot'])
+                u.mem_write(SNAPSHOT + STATE_OFFSET, bytes([disp]))
+                u.reg_write(UC_ARM_REG_R0, SNAPSHOT)
                 u.reg_write(UC_ARM_REG_R4, saved_r4)
                 u.reg_write(UC_ARM_REG_SP, initial_sp)
                 u.reg_write(UC_ARM_REG_LR, saved_lr)
@@ -87,7 +71,7 @@ def verify(source, preset='liveview-dual', model='z30'):
                 raise ValueError('Unexpected original gate behavior')
             if results[1][disp] != (yes if disp in (2, 3) else no):
                 raise ValueError('Unexpected patched gate behavior')
-    return {'feature': 'liveview_dual', 'model': model, 'candidate_sha256': report['sha256'],
+    return {'feature': 'liveview_dual', 'model': 'z7', 'candidate_sha256': report['sha256'],
             'gate_executions': count, 'passed': True,
             'scope': 'Two stock and patched gate windows, 256 DISP values, stack/R4/LR.',
             'limitations': 'Synthetic RAM; stops before native downstream eligibility, drawing and hardware.'}
@@ -97,16 +81,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--extracted-eg', action='store_true')
-    parser.add_argument('--model', choices=['z30', 'z7'],
-                        help='Override auto-detected camera model')
     parser.add_argument('--preset', choices=['liveview-dual', 'full'], default='liveview-dual')
     args = parser.parse_args()
     supplied = args.source.read_bytes()
-    detected = detect_model(supplied, extracted=args.extracted_eg)
-    if args.model and args.model != detected:
-        parser.error(f'Model override {args.model!r} does not match detected firmware {detected!r}')
+    validate_stock_input(supplied, extracted=args.extracted_eg)
     source = supplied if args.extracted_eg else extract_eg(supplied)
-    print(json.dumps(verify(source, args.preset, detected), indent=2))
+    print(json.dumps(verify(source, args.preset), indent=2))
 
 
 if __name__ == '__main__':

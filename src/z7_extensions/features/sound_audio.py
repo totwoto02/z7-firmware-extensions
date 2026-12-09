@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Wonder-Lantern-Community
-# Copyright (c) 2026 Z30 Firmware Extensions contributors
+# Copyright (c) 2026 Z7 Firmware Extensions contributors
 # See licenses/Wonder-Lantern.txt and THIRD_PARTY_NOTICES.md.
-"""Native Z30 sound routines and menu support."""
+"""Native Nikon Z7 C 3.80 sound routines and menu support."""
 from .sound_layout import *
 from ..assembly import constant, invoke
 
@@ -9,11 +9,7 @@ def audio_code(addresses, path_table, anchor_table):
     codes = {}
     c = constant
     def call(name): return invoke(addresses[name])
-    native = lambda address: invoke(address, thumb=address != 0x10199bdc)
-    def guard(else_label):
-        return f"""{c('r0',0xc21c0e28)} ldrb r1,[r0,#28]; cmp r1,#18; bne {else_label};
-            ldr r1,[r0,#32]; {c('r2',addresses['complete']|1)} cmp r1,r2; bne {else_label};
-            {call('get')} cmp r0,#0; beq {else_label}; ldr r1,[r0,#{LENGTH}]; cmp r1,#0; beq {else_label};"""
+    native = lambda address: invoke(address, thumb=address != 0x10170a1c)
     codes['get']=f"""
             {c('r0',STATE_ANCHOR)} ldr r0,[r0,#16]; {c('r1',anchor_table)}
             cmp r0,r1; beq absent; cmp r0,#0; beq absent;
@@ -64,16 +60,16 @@ def audio_code(addresses, path_table, anchor_table):
             push {{r4-r8,lr}}; sub sp,#48; mov r7,r0; {call('get')} mov r4,r0;
             cmp r4,#0; beq failed; cmp r7,#4; bhi failed;
             add r0,r4,#{BUSY}; movs r1,#0; movs r2,#1; {call('cas')} cmp r0,#1; bne busy;
-            ldr r0,[r4,#112]; cmp r0,#0; blt fd_clear; {native(0x102c89ee)}
+            ldr r0,[r4,#112]; cmp r0,#0; blt fd_clear; {native(0x1027bfcc)}
             cmp r0,#0; bne close_failed; mvn r0,#0; str r0,[r4,#112];
-            fd_clear: mov r0,sp; movs r1,#48; {native(0x10199c40)}
+            fd_clear: mov r0,sp; movs r1,#48; {native(0x10170a80)}
             mvn r0,#0; str r0,[sp,#8]; {c('r0',path_table)} ldr r1,[r0,r7,lsl #2];
-            mov r0,sp; {native(0x1033829e)} mov r0,sp; movs r1,#0; movs r2,#0; {native(0x103382a2)}
+            mov r0,sp; {native(0x102d8562)} mov r0,sp; movs r1,#0; movs r2,#0; {native(0x102d8566)}
             {c('r1',SUCCESS)} cmp r0,r1; bne open_failed;
             ldr r8,[sp,#8]; movs r0,#0; str r0,[sp,#40];
-            mov r0,sp; add r1,r4,#{WAV_OFFSET}; {c('r2',17325)} add r3,sp,#40; {native(0x10338414)}
-            mov r6,r0; mov r0,sp; {native(0x1033832e)} {c('r1',SUCCESS)} cmp r0,r1; beq closed;
-            mov r0,r8; {native(0x102c89ee)} cmp r0,#0; beq closed;
+            mov r0,sp; add r1,r4,#{WAV_OFFSET}; {c('r2',17325)} add r3,sp,#40; {native(0x102d86d8)}
+            mov r6,r0; mov r0,sp; {native(0x102d85f2)} {c('r1',SUCCESS)} cmp r0,r1; beq closed;
+            mov r0,r8; {native(0x1027bfcc)} cmp r0,#0; beq closed;
             str r8,[r4,#112]; b close_failed;
             closed: {c('r1',SUCCESS)} cmp r6,r1; bne read_failed;
             add r0,r4,#{WAV_OFFSET}; ldr r1,[sp,#40]; {call('validate')} cmp r0,#0; beq invalid;
@@ -83,7 +79,7 @@ def audio_code(addresses, path_table, anchor_table):
             str r0,[r4,#{LENGTH}]; str r7,[r4,#{SELECTED}]; movs r0,#0; str r0,[r4,#{RESULT}];
             dmb ish; str r0,[r4,#{BUSY}]; movs r0,#1; b done;
             open_failed: ldr r8,[sp,#8]; cmp r8,#0; blt missing;
-            mov r0,sp; {native(0x1033832e)} {c('r1',SUCCESS)} cmp r0,r1; beq missing;
+            mov r0,sp; {native(0x102d85f2)} {c('r1',SUCCESS)} cmp r0,r1; beq missing;
             str r8,[r4,#112]; b close_failed;
             missing: movs r5,#1; b unlock;
             read_failed: movs r5,#2; b unlock;
@@ -97,16 +93,16 @@ def audio_code(addresses, path_table, anchor_table):
 
     codes['start']=f"""
             push {{r4-r8,lr}}; mov r4,r0;
-            movs r0,#12; movs r1,#0; {native(0x10211f4c)} mov r5,r0; cmp r5,#0; beq failure;
-            movs r0,#36; movs r1,#0; {native(0x10211f4c)} mov r6,r0; cmp r6,#0; beq free_job;
-            mov r0,r6; movs r1,#36; {native(0x10199c40)}
+            movs r0,#12; movs r1,#0; {native(0x1016fe38)} mov r5,r0; cmp r5,#0; beq failure;
+            movs r0,#36; movs r1,#0; {native(0x1016fe38)} mov r6,r0; cmp r6,#0; beq free_job;
+            mov r0,r6; movs r1,#36; {native(0x10170a80)}
             movs r0,#1; str r0,[r6]; str r0,[r6,#24]; movs r0,#31; strb r0,[r6,#4];
-            movs r0,#18; strb r0,[r6,#28]; {c('r0',addresses['complete']|1)} str r0,[r6,#32];
-            str r6,[r5]; {c('r0',0x101db84f)} str r0,[r5,#4]; movs r0,#0; str r0,[r5,#8];
-            {c('r0',0x0418001e)} mov r1,r5; {native(0x10096ca0)} cmp r0,#0; beq free_record;
+            movs r0,#{CUSTOM_SOUND_ID}; strb r0,[r6,#28]; {c('r0',addresses['complete']|1)} str r0,[r6,#32];
+            str r6,[r5]; {c('r0',0x101bfa29)} str r0,[r5,#4]; movs r0,#0; str r0,[r5,#8];
+            {c('r0',0x0418001e)} mov r1,r5; {native(0x100a2d78)} cmp r0,#0; beq free_record;
             movs r0,#0; str r0,[r4,#{RESULT}]; movs r0,#1; pop {{r4-r8,pc}};
-            free_record: mov r0,r6; {native(0x10211f5e)}
-            free_job: mov r0,r5; {native(0x10211f5e)}
+            free_record: mov r0,r6; {native(0x1016fe4a)}
+            free_job: mov r0,r5; {native(0x1016fe4a)}
             failure: movs r0,#6; str r0,[r4,#{RESULT}]; movs r0,#0;
             str r0,[r4,#{PENDING}]; dmb ish; str r0,[r4,#{BUSY}]; pop {{r4-r8,pc}};
         """
@@ -114,7 +110,7 @@ def audio_code(addresses, path_table, anchor_table):
     codes['stop']=f"""
             push {{r4,lr}}; mov r4,r0;
             add r0,r4,#{BUSY}; movs r1,#3; movs r2,#4; {call('cas')} cmp r0,#1; bne done;
-            {native(0x101dba7c)} cmp r0,#0; bne done;
+            {native(0x101bfc1c)} cmp r0,#0; bne done;
             movs r0,#3; dmb ish; str r0,[r4,#{BUSY}]; movs r0,#0;
             done: pop {{r4,pc}};
         """
@@ -123,11 +119,11 @@ def audio_code(addresses, path_table, anchor_table):
             push {{r4-r6,lr}}; {call('get')} mov r4,r0; cmp r4,#0; beq no;
             ldr r0,[r4,#{ENABLED}]; cmp r0,#1; bne no;
             ldr r0,[r4,#{LENGTH}]; cmp r0,#0; beq no;
-            {c('r0',0x188c)} {native(0x101993de)} cmp r0,#0; bne no;
-            {c('r0',0x57b)} {native(0x101993de)} cmp r0,#1; bne no;
+            {c('r0',0x138d)} {native(0x1016fef2)} cmp r0,#0; bne no;
+            {c('r0',0x578)} {native(0x1016fef2)} cmp r0,#1; bne no;
             ldr r0,[r4,#{BUSY}]; cmp r0,#1; beq no;
             cmp r0,#0; bne pending;
-            {c('r0',0xc1885a50)} ldrb r0,[r0]; cmp r0,#0; bne no;
+            {c('r0',AUDIO_BUSY_FLAG)} ldrb r0,[r0]; cmp r0,#0; bne no;
             add r0,r4,#{BUSY}; movs r1,#0; movs r2,#2; {call('cas')} cmp r0,#1; bne no;
             mov r0,r4; {call('start')} b done;
             pending: cmp r0,#4; bhi no;
@@ -170,36 +166,18 @@ def audio_code(addresses, path_table, anchor_table):
             mov r4,r0; ldr r1,[r4,#{BUSY}]; cmp r1,#0; bne skip_clear;
             movs r1,#0; str r1,[r4,#{RESULT}];
             skip_clear: {call('labels')}
-            movs r0,#2; {c('r1',PAGE_INDEX)} {native(0x1045f732)}
+            movs r0,#2; {c('r1',PAGE_INDEX)} {native(0x10404c42)}
             done: movs r0,#0; pop {{r4,pc}};
         """
 
-    codes['config']=f"""
-            push {{r0-r4,lr}}; {guard('stock')}
-            ldr r1,[r0,#{LENGTH}]; {c('r0',0x01010502)} str r0,[sp]; str r1,[sp,#4];
-            movs r0,#0; str r0,[sp,#8]; mov r0,sp; {native(0x1006b5f4)}
-            add sp,#4; pop {{r1-r4,pc}};
-            stock: pop {{r0-r4,lr}}; push {{r1-r3,lr}}; {c('r2',0xc21c0e28)} movs r3,#2;
-            {c('r1',0x114d506c)} strb r3,[sp];
-            .balign 4; ldr.w pc,[pc,#0]; .word 0x1006beeb;
-        """
-
-    codes['data']=f"""
-            push {{r0-r4,lr}}; sub sp,#24; {guard('stock')}
-            {c('r1',PCM_OFFSET)} add r1,r0,r1; str r1,[sp]; ldr r1,[r0,#{LENGTH}]; str r1,[sp,#4];
-            movs r1,#1; str r1,[sp,#8]; movs r1,#0; str r1,[sp,#12]; str r1,[sp,#16]; str r1,[sp,#20];
-            ldr r1,[sp,#24]; mov r0,sp; {native(0x1006b7b2)}
-            add sp,#28; pop {{r1-r4,pc}};
-            stock: add sp,#24; pop {{r0-r4,lr}}; push {{r4-r6,lr}};
-            {c('r4',0xc21c0e28)} mov r6,r0; {c('r5',0x114d506c)}
-            .balign 4; ldr.w pc,[pc,#0]; .word 0x1006be99;
-        """
+    # Z7 config and data hooks are assembled in shutter_sound.py to match
+    # Z7's inlined config call-site and 10-byte data prologue.
 
     codes['shot']=f"""
             {c('r0',0x04190001)} mov r1,sp; adds r0,#3; blx r2;
             push {{r0-r3,r12,lr}}; mrs r0,apsr; push {{r0,r1}};
             {call('trigger')} pop {{r0,r1}}; msr apsr_nzcvq,r0;
-            pop {{r0-r3,r12,lr}}; {c('lr',0x100725a1)}
-            .balign 4; ldr.w pc,[pc,#0]; .word 0x100725a1;
+            pop {{r0-r3,r12,lr}}; {c('lr',0x10072731)}
+            .balign 4; ldr.w pc,[pc,#0]; .word 0x10072731;
         """
     return codes

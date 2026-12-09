@@ -1,7 +1,7 @@
 """Checked equal-length edits and aligned code append with a fresh EG CRC."""
 import binascii
 from dataclasses import dataclass
-from .platform.z30_120 import sha256
+from .platform.z7_380 import sha256
 
 
 @dataclass(frozen=True)
