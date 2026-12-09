@@ -10,7 +10,8 @@
 | liveview-dual（直方图 + 水平仪同屏） | 已完成 | 两个原生 DISP 门控窗口和 9 个可见性掩码。 |
 | m900（M 档 900 秒长曝光） | 不支持（已对 Z7 禁用） | 初代 Z7 无原生 900 秒快门表；`0x11A3` 在 Z7 为 7 态界面属性，仅 Z30 支持。 |
 | shutter-sound（自定义快门声音与菜单） | 已完成 | 已启用 `shutter-sound` 和 `full` preset，使用 Z7 静音摄影键 `0x0578`（PTP `0xD148`）。 |
-| full（Z7 组合预设） | 已完成 | 包含 `liveview-dual` 与 `shutter-sound`，输出完整 EG 模块（含 2 字节 CRC）。 |
+| film-sim（实验性胶片模拟 Classic Chrome） | 实验性完成 | 替换 `Toy` 创意优化校准（第 19 组 / 创意第 11 项）的 9 个硬件渲染表指针，零代码钩子，含 `.cube` 拟合接口与 PC 预览脚本。 |
+| full（Z7 组合预设） | 已完成 | 包含 `liveview-dual` 与 `shutter-sound`，输出完整 EG 模块（含 2 字节 CRC，不含实验性 `film-sim`）。 |
 
 所有结果均未在真实相机上做物理验证。
 
@@ -42,7 +43,7 @@ sha256 e6df1764323fb1c287159dd3ce1c84ac93c72b96ba6eb09c070295c093fecbff
 
 ```text
 BASE     0x10020000
-CAPACITY 0x02000000
+CAPACITY 0x01FE0000
 SCATTER  source=0x11E9C214 dest=0xA1800000 length=0x101200 entry=0x1002006C
 ```
 
@@ -81,13 +82,14 @@ Z7 的存储卡是 CFexpress/XQD，固件主卡路径同样使用 `A:\`；快门
 在项目根目录执行：
 
 ```powershell
-$env:PYTHONPATH = (Join-Path (Get-Location) 'src')
-
 # 只做同屏
 python patch.py liveview-dual --source "Z_7_0380.bin" --output "output/EG16100380_liveview.BIN"
 
 # 自定义快门声音
 python patch.py shutter-sound --source "Z_7_0380.bin" --output "output/EG16100380_sound.BIN"
+
+# 实验性胶片模拟（Classic Chrome，替换 Toy 槽位）
+python patch.py film-sim --source "Z_7_0380.bin" --output "output/EG16100380_filmsim.BIN"
 
 # 组合功能（同屏 + 自定义快门声音）
 python patch.py full --source "Z_7_0380.bin" --output "output/EG16100380_full.BIN"
@@ -106,13 +108,14 @@ $bytes = [IO.File]::ReadAllBytes('output/EG16100380_full.BIN')
 python -m pytest -v
 python tools/verify_liveview_gates.py --source "Z_7_0380.bin" --preset liveview-dual
 python tools/verify_extended_features.py --source "Z_7_0380.bin"
+python tools/preview_film_sim.py --source "Z_7_0380.bin" --verify-unicorn
 ```
 
 集成测试会在本地存在 `Z_7_0380.bin` 时检查：
 
 - 容器指纹和 MAIN 提取哈希（含外层容器 CRC 与全部 4 个子模块 CRC）；
-- 完整模块 CRC 与 `StockImage` 尾部边界防护；
-- `liveview-dual`、`shutter-sound`、`full` 均能重新构建且 CRC 为 0，且 `m900` 被明确拒绝；
+- 完整模块 CRC、`CAPACITY` 32 MiB 上限边界与 `StockImage` 尾部边界防护；
+- `liveview-dual`、`shutter-sound`、`full`、`film-sim` 均能重新构建且 CRC 为 0，且 `m900` 被明确拒绝；
 - `liveview-dual` 掩码保留后 3 项 `0xCC0`，`shutter-sound` 的 `SETUP_OBJECT`（`0xA1837BEC`）、`AUDIO_BUSY_FLAG`（`0xA188D190`）、`CUSTOM_SOUND_ID`（`17`）和动态字符串槽（`120..145`）均符合 Z7 不变量；
 - Report 中 model/firmware/preset 与输入/容器摘要正确。
 

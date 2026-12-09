@@ -12,7 +12,7 @@
 | 主模块名 | eg2090_0120a0.bi | eg1610_038000.bi | 分别提取 |
 | 主模块 CRC | 末尾 2 字节，crc_hqx 为 0 | 末尾 2 字节，crc_hqx 为 0 | 均保留 |
 | BASE | 0x10020000 | 0x10020000 | 相同 |
-| CAPACITY | 0x2940000 | 0x2000000 | `z7_380.py` 单独设置 |
+| CAPACITY | 0x2940000 | 0x1FE0000 | `z7_380.py` 单独设置（严格不越过 `0x12000000` 32 MiB 边界） |
 | SCATTER dest | 0xC1800000 | 0xA1800000 | 单独映射 |
 | SCATTER source | 0x11F81C94 | 0x11E9C214 | 单独映射 |
 | 零字节观测表 | z30_120_zero_samples.json | z7_380_zero_samples.json | 单独生成 |
@@ -79,15 +79,15 @@
 ## 结论
 
 Z7 与 Z30 的差异已经在容器、平台、DISP 门控、直方图描述符、禁用 Z7 `m900`、
-sound hook 窗口、设置菜单对象与音频状态全局地址、sound 槽位与动态字符串槽、sound 事件映射、成功码、config 内联调用、header object id 和
-存储卡类型上做了对应调整。当前 21 个单元测试与 Z7 集成测试及 Z7 full 构建均通过。
+sound hook 窗口、设置菜单对象与音频状态全局地址、sound 槽位与动态字符串槽、sound 事件映射、成功码、config 内联调用、header object id、实验性 `film-sim` 渲染参数表和
+存储卡类型上做了对应调整。当前 22 个单元测试与 Z7 集成测试及 Z7 `full` / `film-sim` 构建均通过。
 
 
 ## 硬件配置差异
 
 | 硬件 | Z30 | Z7 | 对移植的影响与处理 |
 | --- | --- | --- | --- |
-| CMOS | DX / 约 2090 万像素 | FX / 约 4570 万像素 | 声音、菜单和 DISP 门控不直接操作 CMOS。本次移植不修改 ISP/RAW/CMOS 参数；图像管线相关功能不在范围内。 |
+| CMOS | DX / 约 2090 万像素 | FX / 约 4570 万像素 | `liveview-dual` 与 `shutter-sound` 不修改图像管线；实验性 `film-sim` 仅替换 `Toy` 创意优化校准槽位的硬件色彩渲染参数块指针，不改动其余 27 个优化校准或 RAW 管线。 |
 | 存储卡 | SD | CFexpress/XQD Type B | 主卡路径仍为 `A:\`；文件 API 成功码从 0x04370080 改为 0x04390080；report 中 `card_type` 已改为 CFexpress/XQD。 |
 | 快门 | Z30 以电子快门为主 | Z7 同时有机械快门和电子快门 | shot 回调在 Z7 中整体后移且多一条指令：Z30 `0x10072598` -> Z7 `0x10072728`，continuation 为 `0x10072731`；已修正。 |
 | 音频/扬声器 | Z30 硬件音频路径 | Z7 硬件音频路径 | 使用 Z7 自己的 native 音频函数映射；尚未在真实 Z7 扬声器上验证。 |
@@ -99,8 +99,9 @@ sound hook 窗口、设置菜单对象与音频状态全局地址、sound 槽位
 当前离线验证覆盖：
 
 - Z7 liveview gate：1024 次 Unicorn 执行；
-- Z7 WAV validate/convert：PCM 校验和转换；
-- 完整固件构建、CRC、hook 字节边界。
+- Z7 WAV validate/convert 及全链路 21 个声音函数 / 6 处钩子仿真（`verify_extended_features.py`）；
+- Z7 胶片模拟 `get_pc_tables`（`0x10194038`）28 槽位 Unicorn 验证（`preview_film_sim.py --verify-unicorn`）；
+- 完整固件构建、CRC、32 MiB 容量上限、hook 字节边界。
 
 尚未覆盖：
 

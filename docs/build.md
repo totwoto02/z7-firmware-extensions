@@ -13,8 +13,8 @@ New-Item -ItemType Directory -Force output | Out-Null
 python patch.py full --source path/to/Z_7_0380.bin --output output/EG16100380.BIN
 ```
 
-Z7 可明确指定 `full`、`liveview-dual`、`shutter-sound`（默认 `full`；指定 `m900` 会被 Z7 拒绝，`m900` 仅限 Z30）。单独 `liveview-dual`
-只需要标准库。输出和同名 JSON 必须不存在，程序拒绝覆盖。CLI 通过 Python 运行。
+Z7 可明确指定 `full`、`liveview-dual`、`shutter-sound`、`film-sim`（默认 `full`；指定 `m900` 会被 Z7 拒绝，`m900` 仅限 Z30）。单独 `liveview-dual` 或 `film-sim`
+只需要标准库。输出和同名 JSON 必须不存在，程序拒绝覆盖。CLI 通过 Python 运行（安装后亦可直接调用 `z7-extensions` / `z30-extensions`）。
 
 原始包大小为 34,472,614 字节，SHA-256 为：
 
@@ -64,16 +64,17 @@ $env:PYTHONPATH = (Join-Path (Get-Location) 'src')
 python -m unittest discover -s tests -v
 ```
 
-安装 Unicorn 后可执行 Z7 DISP 跳转窗口与 WAV 例程检查（脚本会自动识别机型并加载 `src`）：
+安装 Unicorn 后可执行 Z7 DISP 跳转窗口、声音全链路与胶片模拟 28 槽位检查（脚本会自动识别机型并加载 `src`）：
 
 ```powershell
 python -m pip install '.[sound,verify]'
 python tools/verify_liveview_gates.py --source path/to/Z_7_0380.bin --preset full
 python tools/verify_extended_features.py --source path/to/Z_7_0380.bin
+python tools/preview_film_sim.py --source path/to/Z_7_0380.bin --verify-unicorn
 ```
 
 同屏检查遍历全部 256 种 DISP，核对续接地址和栈、R4、LR；在原厂后续服务之前停止。
-Z7 集成测试还会检查容器识别、MAIN 提取哈希、完整模块 CRC、`liveview-dual`、`shutter-sound`、`full` 的构建，以及对 `m900` 的拒绝和关键安全不变量。执行方法与覆盖范围见
+Z7 集成测试还会检查容器识别、MAIN 提取哈希、完整模块 CRC、`liveview-dual`、`shutter-sound`、`full`、`film-sim` 的构建，以及对 `m900` 的拒绝、`.cube` 三维色彩查找表三线性拟合与关键安全不变量。执行方法与覆盖范围见
 [验证说明](verification.md)。
 
 ## 输出与功能范围

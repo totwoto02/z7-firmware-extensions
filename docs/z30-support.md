@@ -21,7 +21,6 @@ sha256 8a99ced2d8220729ba067587b0624bf30c81757abc5d728768134b1c7fd457fa
 ## 构建
 
 ```powershell
-$env:PYTHONPATH = (Join-Path (Get-Location) 'src')
 python patch.py full --source "Z_30_0120.bin" --output "output/EG209020.BIN"
 ```
 
@@ -53,4 +52,4 @@ python tools/verify_liveview_gates.py --source "Z_30_0120.bin" --preset full
 python tools/verify_extended_features.py --source "Z_30_0120.bin"
 ```
 
-`verify_extended_features.py` 会按输入固件自动识别机型（Z30 验证 `m900` 与 WAV，Z7 验证 WAV）。
+`verify_extended_features.py` 会按输入固件自动识别机型（Z30 验证 `m900` 与 WAV，Z7 验证 WAV 与全链路 21 个声音函数 / 6 处钩子）。

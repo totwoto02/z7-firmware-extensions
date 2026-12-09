@@ -114,7 +114,7 @@ event map。Z7 的导航回调集合为：
    并将 header object id 设为 Z7 叶子页 `0x2A` 的原厂值 `0x203`。
 5. 离线验证覆盖：
    - 单元测试与 Z7 集成/不变量测试（`python -m pytest -v`）；
-   - Unicorn 验证 `liveview-dual` 门控与 Z7 WAV `validate`/`convert`（`tools/verify_liveview_gates.py`、`tools/verify_extended_features.py`）。
+   - Unicorn 验证 `liveview-dual` 门控、Z7 WAV `validate`/`convert` 与全链路 21 个声音函数 / 6 处钩子（含 `action` 全分支、数据缓存清理、原子状态机与第 411 页设置菜单，见 `tools/verify_liveview_gates.py`、`tools/verify_extended_features.py`）。
 
 
 ## 已实现
@@ -134,6 +134,6 @@ python patch.py full --source "Z_7_0380.bin" --output "output/EG16100380_full.BI
 - data hook 适配 Z7 的 10 字节入口窗口；
 - config 调用点 0x1006BD54 通过 code cave trampoline 跳到 tail 中的 custom config；
 - route hook 适配 Z7 的 12 字节入口窗口和 0x3A0 destination；
-- `validate` / `convert` 已用 Unicorn 对 PCM WAV 做离线执行验证。
+- `validate` / `convert` 及全部 21 个声音函数 / 6 处钩子已用 Unicorn 做离线执行验证（含连拍取消、数据缓存清理、`open` 清错与 `action` 全分支）。
 
 仍未完成真实相机上的菜单显示、扬声器播放和 CFexpress/XQD 文件读取物理验证。
