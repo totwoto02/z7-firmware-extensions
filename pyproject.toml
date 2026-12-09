@@ -15,6 +15,7 @@ z30-extensions = "z30_extensions.cli:main"
 [project.optional-dependencies]
 sound = ["keystone-engine==0.9.2"]
 verify = ["unicorn==2.1.4"]
+preview = ["numpy", "Pillow"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

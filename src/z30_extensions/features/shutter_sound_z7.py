@@ -136,6 +136,7 @@ def add(plan):
     entry = bytearray(setup_controls[-28:])
     struct.pack_into('<I', entry, 0, LABEL_ENTRY)
     struct.pack_into('<I', entry, 16, 0x1201)
+    struct.pack_into('<I', entry, 20, LABEL_EMPTY)
     struct.pack_into('<I', entry, 24, ENTRY_ID)
     controls_address = plan.alloc(setup_controls + entry)
     dispatch_address = plan.alloc(im.read(setup_header[4], stock_count * 4) + struct.pack('<I', entry_events))

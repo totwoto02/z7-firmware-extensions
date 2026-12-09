@@ -23,6 +23,7 @@ from z30_extensions.features.film_sim_z7 import (
     GET_PC_TABLES_FN,
     SUB_OFFSETS,
     TARGET_GROUP_INDEX,
+    Z7_SECTOR_BT601_DEG,
     build_classic_chrome_block,
 )
 from z30_extensions.platform.z7_380 import BASE, StockImage
@@ -47,19 +48,27 @@ def apply_block_to_rgb_array(rgb_u8, block):
     cb = -0.168736 * r - 0.331264 * g + 0.500000 * b
     cr = 0.500000 * r - 0.418688 * g - 0.081312 * b
 
-    # 1. sub2: 32-sector hue/saturation 2x2 matrix with linear angular interpolation
-    angle = np.degrees(np.arctan2(cr, cb)) % 360.0
-    sec_f = angle / 11.25
-    s0 = np.floor(sec_f).astype(np.int32) % 32
-    s1 = (s0 + 1) % 32
-    frac = sec_f - np.floor(sec_f)
+    # 1. sub2: 32-sector hue/saturation 2x2 matrix using Z7's verified non-contiguous hardware sector angles
+    order = np.argsort(np.array(Z7_SECTOR_BT601_DEG, dtype=np.float32))
+    sorted_angles = np.array(Z7_SECTOR_BT601_DEG, dtype=np.float32)[order]
+    sorted_sub2 = sub2[order]
+    # Append wrap-around entry at sorted_angles[0] + 360 for seamless circular interpolation
+    angles_ext = np.concatenate([sorted_angles, sorted_angles[:1] + 360.0])
+    sub2_ext = np.concatenate([sorted_sub2, sorted_sub2[:1]], axis=0)
 
-    m00 = sub2[s0, 0] * (1.0 - frac) + sub2[s1, 0] * frac
-    m01 = sub2[s0, 1] * (1.0 - frac) + sub2[s1, 1] * frac
-    m10 = sub2[s0, 2] * (1.0 - frac) + sub2[s1, 2] * frac
-    m11 = sub2[s0, 3] * (1.0 - frac) + sub2[s1, 3] * frac
-    off0 = (sub2[s0, 4] * (1.0 - frac) + sub2[s1, 4] * frac) * 0.5
-    off1 = (sub2[s0, 5] * (1.0 - frac) + sub2[s1, 5] * frac) * 0.5
+    angle = np.degrees(np.arctan2(cr, cb)) % 360.0
+    angle_wrapped = np.where(angle < angles_ext[0], angle + 360.0, angle)
+    idx1 = np.clip(np.searchsorted(angles_ext, angle_wrapped, side='right'), 1, 32)
+    idx0 = idx1 - 1
+    span = np.maximum(angles_ext[idx1] - angles_ext[idx0], 1e-6)
+    frac = (angle_wrapped - angles_ext[idx0]) / span
+
+    m00 = sub2_ext[idx0, 0] * (1.0 - frac) + sub2_ext[idx1, 0] * frac
+    m01 = sub2_ext[idx0, 1] * (1.0 - frac) + sub2_ext[idx1, 1] * frac
+    m10 = sub2_ext[idx0, 2] * (1.0 - frac) + sub2_ext[idx1, 2] * frac
+    m11 = sub2_ext[idx0, 3] * (1.0 - frac) + sub2_ext[idx1, 3] * frac
+    off0 = (sub2_ext[idx0, 4] * (1.0 - frac) + sub2_ext[idx1, 4] * frac) * 0.5
+    off1 = (sub2_ext[idx0, 5] * (1.0 - frac) + sub2_ext[idx1, 5] * frac) * 0.5
 
     cb2 = m00 * cb + m01 * cr + off0
     cr2 = m10 * cb + m11 * cr + off1
@@ -208,6 +217,8 @@ def main():
     parser.add_argument('--synthetic-chart', action='store_true', help='Use built-in synthetic test chart')
     parser.add_argument('--verify-unicorn', action='store_true', help='Run Unicorn 28-slot get_pc_tables verification')
     args = parser.parse_args()
+    if not args.verify_unicorn and not args.output:
+        parser.error('Specify --verify-unicorn and/or --output <path>')
 
     stock = extract_eg(args.source.read_bytes())
 

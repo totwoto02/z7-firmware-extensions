@@ -209,6 +209,10 @@ def verify_z7_sound_hooks(stock, image, report):
         raise ValueError('CAS behavior mismatch')
     if ctx.call(f['cas'], (state + z7_sl.BUSY, 2, 0)) != 1:
         raise ValueError('CAS release failed')
+    # open() must clear stale RESULT when BUSY == 0.
+    ctx.u.mem_write(state + z7_sl.RESULT, struct.pack('<I', 7))
+    if ctx.call(f['open']) != 0 or struct.unpack('<I', ctx.u.mem_read(state + z7_sl.RESULT, 4))[0] != 0:
+        raise ValueError('open() failed to clear stale RESULT when idle')
 
     # 3. load (valid WAV, missing file, read error, invalid WAV, close error, busy)
     ctx = make_ctx()
@@ -454,13 +458,60 @@ def verify_z7_sound_hooks(stock, image, report):
     if written_slots:
         raise ValueError('row hook unexpectedly fired on unrelated Page 397')
 
-    # route + action (open_switch / open_files redraw + Z flag on NULL fallback)
+    # route + action (open_switch / open_files / file_apply / switch_apply / preview / reload + Z flag on NULL fallback)
     ctx.u.mem_write(root_page + 22, struct.pack('<2H', 0, 0))
     if ctx.call(0x1048B3FA, (root_page, 0x239)) != 0x3A0 or len(draw_calls) != 1:
         raise ValueError('open_switch route/redraw failed')
     ctx.u.mem_write(root_page + 22, struct.pack('<2H', 0, 1))
     if ctx.call(0x1048B3FA, (root_page, 0x252)) != 0x3A0 or len(draw_calls) != 2:
         raise ValueError('open_files route/redraw failed')
+    # preview with no loaded sound must record RESULT=1 (File not found).
+    ctx.u.mem_write(root_page + 22, struct.pack('<2H', 0, 2))
+    if ctx.call(0x1048B3FA, (root_page, 0x239)) != 0x3A0 or struct.unpack('<I', ctx.u.mem_read(state + z7_sl.RESULT, 4))[0] != 1:
+        raise ValueError('preview without loaded file did not set RESULT=1')
+    # switch_apply ON (row 1) when LENGTH > 0 and OFF (row 0) must toggle ENABLED and return to root page.
+    switch_page = state + z7_sl.SWITCH_OFFSET
+    ctx.u.mem_write(state + z7_sl.LENGTH, struct.pack('<I', 2400))
+    ctx.u.mem_write(switch_page + 22, struct.pack('<2H', 0, 1))
+    if ctx.call(0x1048B3FA, (switch_page, 0x239)) != 0x3A0 or struct.unpack('<I', ctx.u.mem_read(state + z7_sl.ENABLED, 4))[0] != 1:
+        raise ValueError('switch_apply ON failed')
+    ctx.u.mem_write(switch_page + 22, struct.pack('<2H', 0, 0))
+    if ctx.call(0x1048B3FA, (switch_page, 0x239)) != 0x3A0 or struct.unpack('<I', ctx.u.mem_read(state + z7_sl.ENABLED, 4))[0] != 0:
+        raise ValueError('switch_apply OFF failed')
+    # preview when LENGTH > 0, BUSY == 0, movie == 0, native audio idle must queue playback.
+    ctx.seed(0x138D, 0)
+    preview_jobs = []
+    stub(ctx, 0x100A2D78, lambda u: (preview_jobs.append(u.reg_read(UC_ARM_REG_R0)), u.reg_write(UC_ARM_REG_R0, 1)))
+    ctx.u.mem_write(root_page + 22, struct.pack('<2H', 0, 2))
+    if ctx.call(0x1048B3FA, (root_page, 0x239)) != 0x3A0 or preview_jobs != [0x0418001E]:
+        raise ValueError('preview action failed to queue audio job')
+    # preview while BUSY != 0 must record RESULT=5 (Sound busy).
+    if ctx.call(0x1048B3FA, (root_page, 0x239)) != 0x3A0 or struct.unpack('<I', ctx.u.mem_read(state + z7_sl.RESULT, 4))[0] != 5:
+        raise ValueError('preview while busy did not set RESULT=5')
+    ctx.u.mem_write(state + z7_sl.BUSY, struct.pack('<I', 0))
+    # file_apply (row 2 -> 2.WAV) and reload (row 3) must invoke filesystem load cleanly.
+    loaded_files = []
+    stub(ctx, 0x102D8562, lambda u: u.mem_write(u.reg_read(UC_ARM_REG_R0), struct.pack('<I', u.reg_read(UC_ARM_REG_R1))))
+    def stub_open_action(u):
+        obj = u.reg_read(UC_ARM_REG_R0)
+        pptr = struct.unpack('<I', u.mem_read(obj, 4))[0]
+        loaded_files.append(bytes(u.mem_read(pptr, 32)).split(b'\0', 1)[0].decode('ascii'))
+        u.mem_write(obj + 8, struct.pack('<I', 9))
+        u.reg_write(UC_ARM_REG_R0, z7_sl.SUCCESS)
+    def stub_read_action(u):
+        u.mem_write(u.reg_read(UC_ARM_REG_R1), wav_data)
+        u.mem_write(u.reg_read(UC_ARM_REG_R3), struct.pack('<I', len(wav_data)))
+        u.reg_write(UC_ARM_REG_R0, z7_sl.SUCCESS)
+    stub(ctx, 0x102D8566, stub_open_action)
+    stub(ctx, 0x102D86D8, stub_read_action)
+    stub(ctx, 0x102D85F2, lambda u: u.reg_write(UC_ARM_REG_R0, z7_sl.SUCCESS))
+    files_page = state + z7_sl.FILES_OFFSET
+    ctx.u.mem_write(files_page + 22, struct.pack('<2H', 0, 2))
+    if ctx.call(0x1048B3FA, (files_page, 0x239)) != 0x3A0 or loaded_files[-1] != 'A:\\SHUTTER\\2.WAV':
+        raise ValueError('file_apply action failed to load 2.WAV')
+    ctx.u.mem_write(root_page + 22, struct.pack('<2H', 0, 3))
+    if ctx.call(0x1048B3FA, (root_page, 0x239)) != 0x3A0 or loaded_files[-1] != 'A:\\SHUTTER\\2.WAV':
+        raise ValueError('reload action failed to reload selected 2.WAV')
     ctx.u.reg_write(UC_ARM_REG_R0, 0)
     ctx.u.reg_write(UC_ARM_REG_R1, 0x239)
     ctx.u.reg_write(UC_ARM_REG_SP, STACK + 0xF0000)

@@ -110,7 +110,15 @@ class Z7IntegrationTests(unittest.TestCase):
             else:
                 self.assertEqual(output[off:off + 4], self.stock[off:off + 4])
 
-        # Verify .cube 3D LUT parser & fitter round-trip on an identity 2x2x2 LUT.
+        # Verify Z7 capacity ceiling never crosses 0x12000000 (32 MiB boundary).
+        self.assertEqual(z7_380.BASE + z7_380.CAPACITY, 0x12000000)
+        # Verify Classic Chrome extra RGB curve has a positive S-curve (midtone slope > linear 32.0/step).
+        from z30_extensions.features.film_sim_z7 import EXTRA_OFFSET, _build_extra_rgb_curve
+        cc_curve = struct.unpack('<387H', _build_extra_rgb_curve())
+        g_vals = [cc_curve[i * 3 + 1] for i in range(129)]
+        self.assertGreater((g_vals[80] - g_vals[48]) / 32.0, 32.0)
+
+        # Verify .cube 3D LUT parser & trilinear fitter round-trip on an identity 2x2x2 LUT.
         cube_text = (
             'TITLE "Identity"\n'
             'LUT_3D_SIZE 2\n'
@@ -122,6 +130,19 @@ class Z7IntegrationTests(unittest.TestCase):
         base = build_classic_chrome_block(z7_380.StockImage(self.stock))
         fitted = fit_cube_lut_to_z7_block(size, triples, base)
         self.assertEqual(len(fitted), BLOCK_SIZE)
+        # Identity 3D LUT must produce a linear 129-point curve (max error <= 1) and identity sub2 matrices.
+        fit_curve = struct.unpack_from('<387H', fitted, EXTRA_OFFSET)
+        for i in range(129):
+            expected_q = round(i / 128.0 * 4095.0)
+            for ch in range(3):
+                self.assertLessEqual(abs(fit_curve[i * 3 + ch] - expected_q), 1)
+        fit_sub2 = struct.unpack_from('<192h', fitted, 0x04E)
+        for sec in range(32):
+            self.assertEqual(fit_sub2[sec * 6:(sec + 1) * 6], (256, 0, 0, 256, 0, 0))
+        with self.assertRaises(ValueError):
+            parse_cube_lut('LUT_1D_SIZE 2\n0.0 0.0 0.0\n1.0 1.0 1.0\n')
+        with self.assertRaises(ValueError):
+            parse_cube_lut('LUT_3D_SIZE 1\n0.0 0.0 0.0\n')
 
     def test_cli_report_hashes_and_model_mismatch_guard(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -153,6 +174,20 @@ class Z7IntegrationTests(unittest.TestCase):
             self.assertEqual(raw[8:16], b'WAVEfmt ')
             self.assertEqual(struct.unpack_from('<HHIIHH', raw, 20), (1, 1, 8000, 16000, 2, 16))
             self.assertEqual(raw[36:40], b'data')
+            # IEEE float WAV (format tag 3) must fail cleanly without a Python traceback.
+            float_wav = Path(tmp) / 'float.wav'
+            float_out = Path(tmp) / 'float_out.wav'
+            float_wav.write_bytes(struct.pack(
+                '<4sI4s4sIHHIIHH4sI4f', b'RIFF', 52, b'WAVE', b'fmt ',
+                16, 3, 1, 8000, 32000, 4, 32, b'data', 16, 0.0, 0.1, -0.1, 0.0,
+            ))
+            bad = subprocess.run(
+                [sys.executable, str(ROOT / 'tools' / 'prepare_wav.py'), str(float_wav), str(float_out)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertNotIn('Traceback', bad.stderr)
+            self.assertIn('Error:', bad.stderr)
 
 
 if __name__ == '__main__':

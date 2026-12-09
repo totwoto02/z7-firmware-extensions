@@ -78,6 +78,8 @@ def audio_code(addresses, path_table, anchor_table):
             closed: {c('r1',SUCCESS)} cmp r6,r1; bne read_failed;
             add r0,r4,#{WAV_OFFSET}; ldr r1,[sp,#40]; {call('validate')} cmp r0,#0; beq invalid;
             mov r2,r0; add r0,r4,#{WAV_OFFSET+44}; {c('r1',PCM_OFFSET)} add r1,r4,r1; {call('convert')}
+            {c('r1',PCM_OFFSET)} add r1,r4,r1; add r2,r1,r0; bic r1,r1,#63;
+            dcache_clean: mcr p15,#0,r1,c7,c10,#1; adds r1,#64; cmp r1,r2; blo dcache_clean; dsb sy;
             str r0,[r4,#{LENGTH}]; str r7,[r4,#{SELECTED}]; movs r0,#0; str r0,[r4,#{RESULT}];
             dmb ish; str r0,[r4,#{BUSY}]; movs r0,#1; b done;
             open_failed: ldr r8,[sp,#8]; cmp r8,#0; blt missing;
@@ -142,10 +144,21 @@ def audio_code(addresses, path_table, anchor_table):
             check_pending:
             ldr r0,[r4,#{PENDING}]; cmp r0,#1; bne idle;
             ldr r0,[r4,#{ENABLED}]; cmp r0,#1; bne idle;
-            movs r0,#0; str r0,[r4,#{PENDING}]; movs r0,#2; str r0,[r4,#{BUSY}];
+            restart:
+            movs r0,#0; str r0,[r4,#{PENDING}]; movs r0,#2; dmb ish; str r0,[r4,#{BUSY}];
             mov r0,r4; {call('start')} b done;
             failed: movs r0,#7; str r0,[r4,#{RESULT}];
-            idle: movs r0,#0; str r0,[r4,#{PENDING}]; dmb ish; str r0,[r4,#{BUSY}]; b done;
+            movs r0,#0; str r0,[r4,#{PENDING}]; dmb ish; str r0,[r4,#{BUSY}]; b done;
+            idle:
+            add r0,r4,#{BUSY}; movs r1,#3; movs r2,#0; {call('cas')} cmp r0,#1; beq idle_recheck;
+            ldr r0,[r4,#{PENDING}]; cmp r0,#1; bne clear_busy;
+            ldr r0,[r4,#{ENABLED}]; cmp r0,#1; beq restart;
+            clear_busy: movs r0,#0; str r0,[r4,#{PENDING}]; dmb ish; str r0,[r4,#{BUSY}]; b done;
+            idle_recheck:
+            ldr r0,[r4,#{PENDING}]; cmp r0,#1; bne done;
+            ldr r0,[r4,#{ENABLED}]; cmp r0,#1; bne done;
+            add r0,r4,#{BUSY}; movs r1,#0; movs r2,#2; {call('cas')} cmp r0,#1; bne done;
+            movs r0,#0; str r0,[r4,#{PENDING}]; mov r0,r4; {call('start')} b done;
             started: ldr r0,[r6,#4]; cmp r0,#0; bne done;
             movs r0,#3; dmb ish; str r0,[r4,#{BUSY}];
             ldr r0,[r4,#{PENDING}]; cmp r0,#1; bne done; mov r0,r4; {call('stop')}
@@ -153,7 +166,10 @@ def audio_code(addresses, path_table, anchor_table):
         """
 
     codes['open']=f"""
-            push {{r4,lr}}; {call('ensure')} cmp r0,#0; beq done; {call('labels')}
+            push {{r4,lr}}; {call('ensure')} cmp r0,#0; beq done;
+            mov r4,r0; ldr r1,[r4,#{BUSY}]; cmp r1,#0; bne skip_clear;
+            movs r1,#0; str r1,[r4,#{RESULT}];
+            skip_clear: {call('labels')}
             movs r0,#2; {c('r1',PAGE_INDEX)} {native(0x1045f732)}
             done: movs r0,#0; pop {{r4,pc}};
         """

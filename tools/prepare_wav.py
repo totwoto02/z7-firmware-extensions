@@ -82,6 +82,6 @@ if __name__=='__main__':
         with output.open('xb') as f:f.write(payload)
     except FileExistsError:
         p.exit(1,f'Error: output already exists: {output}\n')
-    except (ValueError,OSError) as error:
+    except (ValueError,OSError,wave.Error) as error:
         p.exit(1,f'Error: {error}\n')
     print('Created',output,'8 kHz / mono / signed 16-bit /',len(payload),'bytes')

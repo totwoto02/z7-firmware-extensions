@@ -19,12 +19,32 @@ TARGET_SLOT_NAME = 'Toy'
 TARGET_GROUP_INDEX = 19
 TARGET_CREATIVE_INDEX = 11
 
-# Baseline template slot for unmodified auxiliary sub-tables: Creative #2 ('Pop'), group index 10.
-BASELINE_GROUP_INDEX = 10
+# Baseline template slot for unmodified auxiliary sub-tables: Creative #9 ('Pure'), group index 17.
+# Pure has the most neutral stock sub3..sub7 tables among Z7's colored creative controls.
+BASELINE_GROUP_INDEX = 17
 
 BLOCK_SIZE = 0x1298  # 4,760 bytes
 SUB_OFFSETS = (0x000, 0x00C, 0x04E, 0x1CE, 0x558, 0x58A, 0x68C, 0xC92)
 EXTRA_OFFSET = 0x252  # 129 x 3 interleaved RGB 12-bit tone curve (774 bytes)
+
+# Exact Z7 hardware 32-sector hue angles (degrees relative to Blue axis at sector 12 = 0 deg),
+# empirically recovered from stock Z7 'Blue' (group 21) sub2 rotation matrices.
+# Z7 divides each quadrant by slope tan(theta) = k/4 (k = -4..+4) in four non-contiguous blocks:
+#   sec  0..7 : 225.00 -> 306.87 deg (ascending)
+#   sec  8..16:  45.00 -> 315.00 deg (descending across 0 deg Blue axis)
+#   sec 17..24: 216.87 -> 135.00 deg (descending across 180 deg Amber/Sepia axis)
+#   sec 25..31:  53.13 -> 126.87 deg (ascending)
+Z7_SECTOR_REL_BLUE_DEG = tuple(
+    (270.0 + math.degrees(math.atan((s - 4) / 4.0))) % 360.0 if s < 8 else
+    (-math.degrees(math.atan((s - 12) / 4.0))) % 360.0 if s <= 16 else
+    (180.0 - math.degrees(math.atan((s - 20) / 4.0))) % 360.0 if s <= 24 else
+    (90.0 + math.degrees(math.atan((s - 28) / 4.0))) % 360.0
+    for s in range(32)
+)
+
+# Pure Blue (0, 0, 1) angle in standard BT.601 Cb/Cr polar coordinates: atan2(-0.081312, 0.5) = 350.76 deg.
+BLUE_BT601_DEG = math.degrees(math.atan2(-0.081312, 0.500000)) % 360.0
+Z7_SECTOR_BT601_DEG = tuple((BLUE_BT601_DEG + deg) % 360.0 for deg in Z7_SECTOR_REL_BLUE_DEG)
 
 # Hardcoded stock pointers for Toy (group 19) to guarantee exact match before patching.
 TOY_EXPECTED_PTRS8 = (
@@ -45,7 +65,7 @@ def _smoothstep(edge0, edge1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def _cyclic_dist(a, b, period=32):
+def _cyclic_dist(a, b, period=360.0):
     d = abs(a - b) % period
     return min(d, period - d)
 
@@ -73,27 +93,29 @@ def _build_sub1_rolloff():
 def _build_sub2_classic_chrome():
     """32-sector Cb/Cr 2x2 rotation-scale matrix + offset (Q8, 256 = 1.0).
 
-    Calibrated sector landmarks on Z7:
-      sector 12 (135.0 deg) -> Cool Blue axis
-      sector 20 (225.0 deg) -> Warm Amber/Sepia axis
-      sector  4 ( 45.0 deg) -> Red/Magenta region
-      sector 28 (315.0 deg) -> Green/Cyan region
+    Uses Z7's verified hardware sector angles (relative to Blue axis = 0 deg) so
+    blending is smooth across all four non-contiguous hardware quadrant seams:
+      0.0 deg   (sec 12) -> Cool Blue sky
+      118.0 deg (sec 30) -> Restrained Red
+      180.0 deg (sec 20) -> Warm Amber/Skin/Sepia
+      241.0 deg (sec  2) -> Deep muted Pine/Foliage Green
     """
-    # Smoothly blended sector targets: (center_sector, width, sat_delta, hue_deg_delta)
+    # Smoothly blended physical-angle targets: (center_deg_rel_blue, width_deg, sat_delta, hue_deg_delta)
     influences = (
-        (12.0, 5.0, -0.20, +6.0),   # Deep muted cyan-blue sky
-        (4.0,  4.5, -0.15, +2.5),   # Restrained reds/magentas
-        (20.0, 4.5, -0.05, -2.0),   # Natural warm skin tones & amber
-        (28.0, 5.0, -0.17, -5.0),   # Deep muted pine/cyan greens
+        (0.0,   55.0, -0.20, -6.0),   # Deep muted cyan-blue sky (shift toward cyan)
+        (118.0, 48.0, -0.15, +2.5),   # Restrained reds
+        (180.0, 48.0, -0.05, -2.0),   # Natural warm skin tones & amber
+        (241.0, 55.0, -0.17, +5.0),   # Deep muted pine/cyan greens (shift toward cyan)
     )
     words = []
     for sec in range(32):
+        angle = Z7_SECTOR_REL_BLUE_DEG[sec]
         sat = 0.96
         hue_deg = 0.0
-        for center, width, d_sat, d_hue in influences:
-            dist = _cyclic_dist(sec, center, 32)
-            if dist < width:
-                w = 0.5 * (1.0 + math.cos(math.pi * dist / width))
+        for center_deg, width_deg, d_sat, d_hue in influences:
+            dist = _cyclic_dist(angle, center_deg, 360.0)
+            if dist < width_deg:
+                w = 0.5 * (1.0 + math.cos(math.pi * dist / width_deg))
                 sat += d_sat * w
                 hue_deg += d_hue * w
         rad = math.radians(hue_deg)
@@ -109,14 +131,15 @@ def _build_extra_rgb_curve():
     """129 x 3 interleaved RGB 12-bit tone curve (0..4095).
 
     Implements Classic Chrome's subtle lifted cool-tinted shadows, firm
-    midtone contrast, and gentle warm highlight rolloff.
+    midtone contrast (positive S-curve slope > 1 around x = 0.5), and
+    gentle warm highlight rolloff.
     """
     values = []
     prev = [0, 0, 0]
     for i in range(129):
         x = i / 128.0
-        # Gentle filmic S-curve with compressed highlight shoulder
-        s_curve = x + 0.032 * math.sin(2.0 * math.pi * x) * (1.0 - 0.35 * x)
+        # Positive filmic S-curve: deepens lower shadows, firms midtone contrast, rolls off highlights.
+        s_curve = x - 0.032 * math.sin(2.0 * math.pi * x) * (1.0 - 0.35 * x)
         # Soft shoulder above x = 0.78
         if x > 0.78:
             t = (x - 0.78) / 0.22
@@ -141,20 +164,6 @@ def _build_extra_rgb_curve():
     return struct.pack('<387H', *values)
 
 
-def _adjust_sub7_contrast(stock_sub7):
-    """Apply subtle Classic Chrome tonal weight while preserving 3 contrast tiers."""
-    u16 = list(struct.unpack('<771H', stock_sub7))
-    out = []
-    for ch in range(3):
-        seg = u16[ch * 257:(ch + 1) * 257]
-        for i, val in enumerate(seg):
-            x = i / 256.0
-            # Mild shadow depth and highlight smoothness (factor within 0.96..1.03)
-            factor = 1.0 - 0.035 * math.sin(2.0 * math.pi * x) * (1.0 - 0.4 * x)
-            out.append(int(round(_clamp(val * factor, 0, 16383))))
-    return struct.pack('<771H', *out)
-
-
 def build_classic_chrome_block(stock_image):
     """Build a complete 4,760-byte Z7 creative rendering block for Classic Chrome."""
     base_ptr = stock_image.words(TABLE_28X8 + BASELINE_GROUP_INDEX * 32, 1)[0]
@@ -168,54 +177,101 @@ def build_classic_chrome_block(stock_image):
     block[0x00C:0x04E] = _build_sub1_rolloff()
     # sub2: 32-sector Classic Chrome Cb/Cr hue/saturation matrix
     block[0x04E:0x1CE] = _build_sub2_classic_chrome()
-    # sub3 (+0x1CE..+0x252): keep stock color baseline
+    # sub3 (+0x1CE..+0x252): keep neutral Pure baseline
     # extra (+0x252..+0x558): 129-point RGB split-tone curve
     block[EXTRA_OFFSET:EXTRA_OFFSET + 0x306] = _build_extra_rgb_curve()
-    # sub4, sub5, sub6: keep stock verified tables
-    # sub7: 3-tier contrast brightness gain curve
-    block[0xC92:0xC92 + 0x606] = _adjust_sub7_contrast(bytes(block[0xC92:0xC92 + 0x606]))
+    # sub4, sub5, sub6, sub7: keep verified neutral Pure tables (sub7 is a non-monotonic bell gain table)
     return bytes(block)
 
 
 def parse_cube_lut(text):
     """Parse an Adobe .cube 3D LUT text into (size, flat_rgb_triples).
 
-    Reserved interface for future arbitrary Fuji / film .cube LUT fitting.
+    Rejects 1D LUTs and validates size >= 2 and domain bounds.
     """
     size = None
+    domain_min = (0.0, 0.0, 0.0)
+    domain_max = (1.0, 1.0, 1.0)
     triples = []
     for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith('#'):
+        line = raw_line.split('#', 1)[0].strip()
+        if not line:
             continue
+        if line.startswith('LUT_1D_SIZE'):
+            raise ValueError('1D .cube LUT is not supported; supply a 3D LUT (LUT_3D_SIZE)')
         if line.startswith('LUT_3D_SIZE'):
             size = int(line.split()[1])
+            continue
+        if line.startswith('DOMAIN_MIN'):
+            parts = line.split()[1:]
+            if len(parts) != 3:
+                raise ValueError('Invalid DOMAIN_MIN in .cube LUT')
+            domain_min = tuple(float(p) for p in parts)
+            continue
+        if line.startswith('DOMAIN_MAX'):
+            parts = line.split()[1:]
+            if len(parts) != 3:
+                raise ValueError('Invalid DOMAIN_MAX in .cube LUT')
+            domain_max = tuple(float(p) for p in parts)
             continue
         if line[0].isalpha():
             continue
         parts = line.split()
         if len(parts) == 3:
             triples.append((float(parts[0]), float(parts[1]), float(parts[2])))
-    if size is None or len(triples) != size ** 3:
+    if size is None or size < 2 or len(triples) != size ** 3:
         raise ValueError('Invalid .cube 3D LUT: size header or sample count mismatch')
+    if any(hi <= lo for lo, hi in zip(domain_min, domain_max)):
+        raise ValueError('Invalid .cube 3D LUT: DOMAIN_MAX must exceed DOMAIN_MIN')
+    if domain_min != (0.0, 0.0, 0.0) or domain_max != (1.0, 1.0, 1.0):
+        # Normalize non-unit output domain to [0.0, 1.0] if specified.
+        scale = tuple(hi - lo for lo, hi in zip(domain_min, domain_max))
+        triples = [
+            ((r - domain_min[0]) / scale[0], (g - domain_min[1]) / scale[1], (b - domain_min[2]) / scale[2])
+            for r, g, b in triples
+        ]
     return size, triples
 
 
 def fit_cube_lut_to_z7_block(size, triples, base_block):
     """Fit a 3D .cube LUT into a 4,760-byte Z7 creative rendering block.
 
-    Extracts the neutral-axis RGB curve into `extra` (+0x252) and estimates
-    per-sector Cb/Cr saturation and hue rotation for `sub2` (+0x04E).
+    Uses trilinear interpolation to extract the neutral-axis RGB curve into
+    `extra` (+0x252) and samples Z7's verified hardware sector angles in
+    BT.601 Cb/Cr space for `sub2` (+0x04E).
     """
     if len(base_block) != BLOCK_SIZE:
         raise ValueError('Base block must be 4,760 bytes')
+    if size < 2 or len(triples) != size ** 3:
+        raise ValueError('Invalid 3D LUT size or sample count')
     block = bytearray(base_block)
 
     def lookup(r, g, b):
-        ri = _clamp(int(round(r * (size - 1))), 0, size - 1)
-        gi = _clamp(int(round(g * (size - 1))), 0, size - 1)
-        bi = _clamp(int(round(b * (size - 1))), 0, size - 1)
-        return triples[bi * size * size + gi * size + ri]
+        rx = _clamp(r, 0.0, 1.0) * (size - 1)
+        gx = _clamp(g, 0.0, 1.0) * (size - 1)
+        bx = _clamp(b, 0.0, 1.0) * (size - 1)
+        r0 = min(int(math.floor(rx)), size - 2)
+        g0 = min(int(math.floor(gx)), size - 2)
+        b0 = min(int(math.floor(bx)), size - 2)
+        fr, fg, fb = rx - r0, gx - g0, bx - b0
+        c000 = triples[b0 * size * size + g0 * size + r0]
+        c100 = triples[b0 * size * size + g0 * size + (r0 + 1)]
+        c010 = triples[b0 * size * size + (g0 + 1) * size + r0]
+        c110 = triples[b0 * size * size + (g0 + 1) * size + (r0 + 1)]
+        c001 = triples[(b0 + 1) * size * size + g0 * size + r0]
+        c101 = triples[(b0 + 1) * size * size + g0 * size + (r0 + 1)]
+        c011 = triples[(b0 + 1) * size * size + (g0 + 1) * size + r0]
+        c111 = triples[(b0 + 1) * size * size + (g0 + 1) * size + (r0 + 1)]
+        out = []
+        for ch in range(3):
+            c00 = c000[ch] * (1.0 - fr) + c100[ch] * fr
+            c10 = c010[ch] * (1.0 - fr) + c110[ch] * fr
+            c01 = c001[ch] * (1.0 - fr) + c101[ch] * fr
+            c11 = c011[ch] * (1.0 - fr) + c111[ch] * fr
+            c0 = c00 * (1.0 - fg) + c10 * fg
+            c1 = c01 * (1.0 - fg) + c11 * fg
+            out.append(c0 * (1.0 - fb) + c1 * fb)
+        return out[0], out[1], out[2]
 
     # 1. Neutral-axis RGB curve -> extra (129 x 3 u16)
     curve = []
@@ -231,7 +287,7 @@ def fit_cube_lut_to_z7_block(size, triples, base_block):
             curve.append(q)
     block[EXTRA_OFFSET:EXTRA_OFFSET + 0x306] = struct.pack('<387H', *curve)
 
-    # 2. Sample mid-luma chromatic ring to estimate 32-sector Cb/Cr matrix -> sub2
+    # 2. Sample mid-luma chromatic ring at Z7's exact hardware sector angles -> sub2
     def rgb_to_cbcr(r, g, b):
         cb = -0.168736 * r - 0.331264 * g + 0.500000 * b
         cr = 0.500000 * r - 0.418688 * g - 0.081312 * b
@@ -239,8 +295,7 @@ def fit_cube_lut_to_z7_block(size, triples, base_block):
 
     words = []
     for sec in range(32):
-        # Align with Z7 calibrated angle: sector 12 = 135 deg (Blue), 11.25 deg/sector
-        theta = math.radians(sec * 11.25)
+        theta = math.radians(Z7_SECTOR_BT601_DEG[sec])
         cb_in = 0.25 * math.cos(theta)
         cr_in = 0.25 * math.sin(theta)
         y = 0.5
